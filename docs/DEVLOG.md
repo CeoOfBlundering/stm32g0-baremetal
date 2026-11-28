@@ -4,6 +4,26 @@ Short entries, newest at the top. What was done, what broke, what is next.
 
 ---
 
+## 2026-11-29
+- `i2c_probe(addr)` written (owner): BUSY wait, one CR2 write (SADD = addr << 1, AUTOEND,
+  START, NBYTES = 0), STOPF wait, NACKF decides OK/NACK, STOPCF + NACKCF cleared on every
+  path. Waits go through `wait_flag(mask, set)` bounded by `I2C_TIMEOUT_LOOPS`.
+- Bugs caught in review: `I2C_CR2_NBYTES` is the field mask (0xFF << 16), so it asked for
+  255 bytes; an ACKing device would stretch SCL forever and return TIMEOUT, while empty
+  addresses still looked fine (NACK). Missing ICR clear: STOPF stays set, so the next probe
+  returns at once with a stale NACKF and every later address looks like NACK.
+- `i2c scan` command: probes 0x08 to 0x77 (0x00-0x07 and 0x78-0x7F are reserved), prints
+  each ACKing address, stops with "bus stuck?" on TIMEOUT.
+- Verified: `i2c scan` -> `0x68`, `1 device(s) found` (three runs). Logic analyzer
+  (1 MHz, PulseView I2C decoder): `Address write: 67` + NACK + STOP, then
+  `Address write: 68` (bits 1101000, W = 0) + ACK + STOP. SCL period ~10 us (100 kHz).
+  The short SDA spike after the ACK is the hand-over: the MPU6050 releases SDA after the
+  9th clock, then the master pulls it low again to make the STOP (SDA rising while SCL high).
+- Next: `i2c_write_reg` / `i2c_read_regs` with a repeated start, read WHO_AM_I (0x75),
+  expect 0x68.
+
+---
+
 ## 2026-11-24 / 25
 - I2C1 init in `drivers/i2c.c`: PB8 = SCL, PB9 = SDA (Arduino D15/D14), open-drain, AF6
   (DS12232), clock from RCC IOPENR + APBENR1. TIMINGR from RM0444 Table 173 (16 MHz HSI,

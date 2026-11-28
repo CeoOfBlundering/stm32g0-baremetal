@@ -17,6 +17,40 @@
 
 #define I2C_TIMEOUT_LOOPS 100000U  // upper bound for every flag wait
 
+static bool wait_flag(uint32_t mask, bool set) {
+    bool flag = (((I2C1->ISR & mask) != 0U) == set);
+    uint32_t i = 0U;
+    while (!flag && (i < I2C_TIMEOUT_LOOPS)) {
+        i++;
+        flag = (((I2C1->ISR & mask) != 0U) == set);
+    }
+    return flag;
+}
+
+enum i2c_status i2c_probe(uint8_t addr) {
+    enum i2c_status status;
+    if (wait_flag(I2C_ISR_BUSY, false)) {
+        I2C1->CR2 = (((uint32_t)addr << 1U) << I2C_CR2_SADD_Pos)
+                    | I2C_CR2_AUTOEND | I2C_CR2_START;
+        if (wait_flag(I2C_ISR_STOPF, true)) {
+            if ((I2C1->ISR & I2C_ISR_NACKF) != 0U) {
+                status = I2C_NACK;
+            }
+            else {
+                status = I2C_OK;
+            }
+        }
+        else {
+            status = I2C_TIMEOUT;
+        }
+    }
+    else {
+        status = I2C_TIMEOUT;
+    }
+    I2C1->ICR = I2C_ICR_STOPCF | I2C_ICR_NACKCF;
+    return status;
+}
+
 void i2c_init(void) {
     RCC->IOPENR |= RCC_IOPENR_GPIOBEN;
     (void)RCC->IOPENR; // read back: clock active 2 cycles after enable (RM0444 §5.2.17).
