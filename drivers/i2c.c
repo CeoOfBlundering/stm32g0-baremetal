@@ -7,13 +7,15 @@
 #include "stm32g0xx.h"
 
 #define GPIO_MODE_AF    2U   // MODER = 10b: alternate function (RM0444 §7.5.1)
-#define GPIO_AF6_I2C1   6U // // DS12232: PB8/PB9 AF6 = I2C1_SCL/SDA
+#define GPIO_AF6_I2C1   6U   // DS12232: PB8/PB9 AF6 = I2C1_SCL/SDA
 
 #define I2C_TIMING_PRESC 0x3U   // RM0444 Table 173: 16MHz, 100 kHz
 #define I2C_TIMING_SCLL 0x13U
 #define I2C_TIMING_SCLH 0xFU
 #define I2C_TIMING_SDADEL 0x2U
 #define I2C_TIMING_SCLDEL 0x4U  // End of Table 173
+
+#define I2C_TIMEOUT_LOOPS 100000U  // upper bound for every flag wait
 
 void i2c_init(void) {
     RCC->IOPENR |= RCC_IOPENR_GPIOBEN;

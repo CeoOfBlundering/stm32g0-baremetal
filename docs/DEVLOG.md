@@ -4,6 +4,26 @@ Short entries, newest at the top. What was done, what broke, what is next.
 
 ---
 
+## 2026-11-24 / 25
+- I2C1 init in `drivers/i2c.c`: PB8 = SCL, PB9 = SDA (Arduino D15/D14), open-drain, AF6
+  (DS12232), clock from RCC IOPENR + APBENR1. TIMINGR from RM0444 Table 173 (16 MHz HSI,
+  100 kHz standard mode), then PE (Peripheral Enable).
+- Verified: debugger shows `TIMINGR = 0x30420F13`, `PE = 1`. GY-521 (MPU6050) on a
+  breadboard: SCL and SDA idle at 3.31 V, so the pull-ups work. Logic analyzer shows both
+  lines flat high, as expected with no transfer yet.
+- `cli_print_hex8` for addresses and register values (two nibbles through a lookup table).
+  Bug on the way: `cli_print(&hex[n])` printed the rest of the table, not one character.
+- Design for `i2c_probe(addr)` (code still to be written): BUSY wait, then one write to
+  CR2 with SADD = addr << 1, NBYTES = 0, AUTOEND, START. Wait for STOPF (a STOP is sent
+  automatically on NACK too), then NACKF decides `I2C_NACK` or `I2C_OK`; clear STOPCF and
+  NACKCF always. Every wait goes through `wait_flag(mask, set)` with `I2C_TIMEOUT_LOOPS`.
+  `enum i2c_status` and the prototype are in `i2c.h`.
+- Decided: from SPI on, design and tests by the owner, code by the AI (D-006).
+- Next: write `i2c_probe`, add an `i2c scan` command (0x08 to 0x77), expect 0x68 on the
+  board and capture the address phase with the logic analyzer.
+
+---
+
 ## 2026-11-23
 - Full review with all three agents (misra / register / errata) over uart + CLI. No code
   changed; suggestions left for the owner.
