@@ -66,6 +66,13 @@ Short entries, newest at the top. What was done, what broke, what is next.
 - Orientation test (hand-held): chip down az = -16600, chip up az = +16688, 90 deg ax =
   +16092. Z two-point: scale 16644 counts/g (+1.6 % vs 16384), offset +44 counts (~3 mg):
   the 1.01 g is mostly scale error, not offset.
+- Accelerometer in mg end to end: `imu_conv` (be16 + counts -> mg, integer, round to
+  nearest, 16 host tests), `cli_print_i32` (magnitude as `0U - (uint32_t)value`, since
+  `-value` overflows for INT32_MIN), `mpu6050_read_accel_mg` (the driver converts because
+  it owns the +-2 g setting; a separate `struct mpu6050_mg` keeps counts and mg apart).
+  Host tests now run with ASan + UBSan: a `-value` version passed the plain build and only
+  UBSan caught it.
+- Verified: `imu accel` chip down ax -62, ay -6, az -1009 mg; chip up az +1016 mg.
 - Errata (ES0418, rev Y) checked for I2C controller use: 2.11.1 not hit (I2CCLK 16 MHz,
   needs >= 4 MHz in Standard mode); 2.11.2 spurious BERR has no effect on the transfer and
   we do not enable its interrupt; 2.11.3/2.11.4 are target-mode only. **2.11.6** (second

@@ -130,14 +130,10 @@ static void print_result(const char *what, enum mpu6050_status st) {
     cli_print("\r\n");
 }
 
-// Raw count as two hex bytes (high, low) until a signed print exists.
-static void print_axis(const char *name, int16_t value) {
-    uint16_t bits = (uint16_t)value;
+static void print_mg(const char *name, int32_t mg) {
     cli_print(name);
-    cli_print_hex8((uint8_t)(bits >> 8U));
-    cli_print(" ");
-    cli_print_hex8((uint8_t)(bits & 0xFFU));
-    cli_print("\r\n");
+    cli_print_i32(mg);
+    cli_print(" mg\r\n");
 }
 
 static void imu_init(void) {
@@ -151,12 +147,12 @@ static void imu_init(void) {
 }
 
 static void imu_accel(void) {
-    struct mpu6050_raw a = {0};
-    enum mpu6050_status st = mpu6050_read_accel(&a);
+    struct mpu6050_mg a = {0};
+    enum mpu6050_status st = mpu6050_read_accel_mg(&a);
     if (st == MPU6050_OK) {
-        print_axis("ax: ", a.ax);
-        print_axis("ay: ", a.ay);
-        print_axis("az: ", a.az);
+        print_mg("ax: ", a.ax);
+        print_mg("ay: ", a.ay);
+        print_mg("az: ", a.az);
     }
     else {
         print_result("accel", st);

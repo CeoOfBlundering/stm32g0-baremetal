@@ -32,7 +32,7 @@
 #define SMPLRT_DIV_100HZ    9U     // 1 kHz / (1 + 9) with the low-pass filter on
 #define DLPF_44HZ           3U     // accel 44 Hz / gyro 42 Hz bandwidth, ~4.9 ms delay
 #define GYRO_FS_250DPS      0x00U  // FS_SEL = 0: 131 LSB per deg/s
-#define ACCEL_FS_2G         0x00U  // AFS_SEL = 0: 16384 LSB per g
+#define ACCEL_FS_2G         0x00U  // AFS_SEL = 0: 16384 LSB per g; see mpu6050_read_accel_mg
 
 #define ACCEL_BYTES         6U
 #define RESET_POLLS         1000U  // one register read each, ~0.3 ms at 100 kHz
@@ -159,6 +159,20 @@ enum mpu6050_status mpu6050_wake(void) {
 
 enum mpu6050_status mpu6050_sleep(void) {
     return write_verify(REG_PWR_MGMT_1, PWR_SLEEP | PWR_CLKSEL_PLL_XG);
+}
+
+enum mpu6050_status mpu6050_read_accel_mg(struct mpu6050_mg *out) {
+    enum mpu6050_status status = MPU6050_BAD_ARG;
+    if (out != NULL) {
+        struct mpu6050_raw raw = {0};
+        status = mpu6050_read_accel(&raw);
+        if (status == MPU6050_OK) {
+            out->ax = imu_accel_mg_2g(raw.ax);  // must match ACCEL_FS_2G in configure()
+            out->ay = imu_accel_mg_2g(raw.ay);
+            out->az = imu_accel_mg_2g(raw.az);
+        }
+    }
+    return status;
 }
 
 uint32_t mpu6050_verify_retries(void) {

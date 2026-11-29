@@ -22,12 +22,20 @@ struct mpu6050_raw {
     int16_t az;
 };
 
+// Same axes in milli-g. A separate type so counts and mg cannot be mixed up.
+struct mpu6050_mg {
+    int32_t ax;
+    int32_t ay;
+    int32_t az;
+};
+
 // Identity check, device reset, wake, configuration: +-2 g, +-250 deg/s, 100 Hz,
 // 44 Hz low-pass. who_am_i may be NULL.
 enum mpu6050_status mpu6050_init(uint8_t *who_am_i);
 enum mpu6050_status mpu6050_wake(void);
 enum mpu6050_status mpu6050_sleep(void);
 enum mpu6050_status mpu6050_read_accel(struct mpu6050_raw *out);
+enum mpu6050_status mpu6050_read_accel_mg(struct mpu6050_mg *out);
 
 // Extra write attempts the last verified writes needed (diagnostics).
 uint32_t mpu6050_verify_retries(void);
