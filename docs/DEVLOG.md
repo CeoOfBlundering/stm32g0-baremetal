@@ -46,6 +46,12 @@ Short entries, newest at the top. What was done, what broke, what is next.
   (-16576). |a| = 16621 counts = 1.01 g at +-2 g (16384/g), so the data is physically
   right; the 0x72 clone behaves like an MPU-6050. Z reads -1 g: sign depends on which way
   the board faces (to be checked by flipping it). ax -0.07 g = ~4 deg tilt or offset.
+- Errata (ES0418, rev Y) checked for I2C controller use: 2.11.1 not hit (I2CCLK 16 MHz,
+  needs >= 4 MHz in Standard mode); 2.11.2 spurious BERR has no effect on the transfer and
+  we do not enable its interrupt; 2.11.3/2.11.4 are target-mode only. **2.11.6** (second
+  byte lost, peripheral stalls) applies when APB / I2CCLK is between 1.5 and 3: today both
+  are 16 MHz (ratio 1), but it would hit `i2c_write_reg` if the clocks change. Noted in
+  HARDWARE.md.
 - Next: repeated-start capture, signed print (`cli_print_i32`, host-tested), conversion
   to mg, decide what to do with a non-0x68 WHO_AM_I.
 

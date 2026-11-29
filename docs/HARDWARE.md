@@ -33,6 +33,8 @@ Fill in as wiring is decided. If something is not written here, it is not decide
 
 ## Clock
 - SYSCLK: HSI16 = 16 MHz (no PLL yet); UART BRR and I2C TIMINGR assume 16 MHz
+- Constraint: keep APB / I2C1 kernel clock below 1.5 or above 3 (ES0418 2.11.6), e.g. not
+  APB 32 MHz with I2C1 on HSI16. Today both are 16 MHz (ratio 1).
 - APB: TODO
 
 ## Bench equipment

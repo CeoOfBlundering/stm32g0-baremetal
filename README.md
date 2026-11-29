@@ -15,8 +15,9 @@ network, a triple-modular-redundancy (TMR) fault-voting demo and a black-box dat
 |---|---|---|---|
 | USART2 TX | Interrupt + 64-byte ring buffer | Done | Logic analyzer (polling version), 92-char string through a 63-byte buffer |
 | USART2 RX | Interrupt + 64-byte ring buffer | Done | Echo test with a busy `main` loop, overrun recovery |
-| CLI | Line editor, tokenizer, command table | Done | 37 host-side unit tests; on the board via the ST-LINK virtual COM port |
-| I2C (MPU6050 IMU) | | Planned | |
+| CLI | Line editor, tokenizer, command table | Done | 43 host-side unit tests; on the board via the ST-LINK virtual COM port |
+| I2C1 | Controller, polling, 100 kHz, bounded waits | Done | `i2c scan` finds 0x68; logic analyzer shows ACK only at 0x68; register read with repeated start and register write on the MPU6050 |
+| MPU6050 IMU | Raw accelerometer read over I2C | In progress | Reads 1.01 g at rest (board is a 0x72 clone) |
 | SPI (microSD, MCP2515) | | Planned | |
 | CAN via MCP2515 | | Planned | Two-node bus |
 | DMA | | Planned | |
