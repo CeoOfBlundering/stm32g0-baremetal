@@ -14,11 +14,13 @@ embedded systems from first principles. Read this file fully before doing anythi
 
 ## Roles: who writes what
 The owner must be able to explain every line in an interview. Follow these rules:
-- **UART and I2C:** the owner writes the driver. Review it, point to the RM0444 section,
-  explain bugs, suggest fixes as small diffs. Do not write it unless explicitly asked.
-- **From SPI on (SPI, CAN, DMA, timers, ...):** the owner writes the design (API, states,
-  error handling, timeouts) and the test cases first; then you write the code against them.
-  The owner reviews it and must be able to explain every line. See D-006.
+- **Hand-written by the owner:** the UART driver, `i2c_probe` and `i2c_read_regs`. Review
+  them, point to the RM0444 section, explain bugs, suggest fixes as small diffs.
+- **Everything after that (rest of I2C, SPI, CAN, DMA, timers, ...):** you may write the
+  code. The owner sets the requirements (behaviour on errors, timeouts, limits) and reviews
+  against the transfer checklist: bus sequence, number of transfers, CR2 fields per
+  transfer, flag per byte, failure -> status, cleanup. The owner must be able to explain
+  every line. See D-006.
 - **After that, you may write any code, including drivers.** For every change that
   touches peripheral registers, explain in your reply which registers/bits you used,
   why, and the RM0444 section. Keep that explanation out of the code (see Comments).

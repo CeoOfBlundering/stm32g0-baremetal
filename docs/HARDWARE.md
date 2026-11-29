@@ -12,7 +12,7 @@ Fill in as wiring is decided. If something is not written here, it is not decide
 ## Modules
 | Module | Bus | Supply | Notes |
 |---|---|---|---|
-| MPU6050 (GY-521) | I2C, addr 0x68 | 3.3–5 V | WHO_AM_I (0x75) = 0x68. Check whether board has on-board pull-ups |
+| MPU6050 (GY-521) | I2C, addr 0x68 | 3.3–5 V | Genuine WHO_AM_I = 0x68; **this board reads 0x72** (not a genuine die, register map matches: PWR_MGMT_1 resets to 0x40, accel gives 1 g). On-board pull-ups present (lines idle at 3.31 V). **Mounted chip-down** on the breadboard (long header pins on the chip side), so Z reads -1 g at rest |
 | MicroSD module | SPI | TODO | |
 | GPS (NEO-6M or similar) | UART, 9600 baud NMEA | TODO | Header pins need soldering |
 | MCP2515 + TJA1050 (x2) | SPI | **5 V** | MISO (SO) outputs 5 V → only to 5 V-tolerant (FT) STM32 pins or via level shifter; never directly to the Due. J1 = 120 Ω termination, fit on both ends of the bus |
@@ -23,8 +23,8 @@ Fill in as wiring is decided. If something is not written here, it is not decide
 |---|---|---|---|---|
 | USART2 TX | PA2 | AF1 | ST-LINK VCP | FT_a: 5 V tolerant except in analog mode |
 | USART2 RX | PA3 | AF1 | ST-LINK VCP | FT_a: 5 V tolerant except in analog mode |
-| I2C SCL | TODO | | MPU6050 | |
-| I2C SDA | TODO | | MPU6050 | |
+| I2C SCL | PB8 (D15) | AF6 | MPU6050 | TODO: check DS12232 pin table (configured open-drain) |
+| I2C SDA | PB9 (D14) | AF6 | MPU6050 | TODO: check DS12232 pin table (configured open-drain) |
 | SPI SCK/MISO/MOSI/CS | TODO | | SD / MCP2515 | |
 
 ## Silicon revision
@@ -32,7 +32,7 @@ Fill in as wiring is decided. If something is not written here, it is not decide
   ES0418 errata listed for rev Y apply to this board.
 
 ## Clock
-- SYSCLK: TODO (HSI16 default = 16 MHz; PLL to 64 MHz if configured)
+- SYSCLK: HSI16 = 16 MHz (no PLL yet); UART BRR and I2C TIMINGR assume 16 MHz
 - APB: TODO
 
 ## Bench equipment

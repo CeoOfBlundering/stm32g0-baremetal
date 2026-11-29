@@ -5,12 +5,13 @@ Newest at the top. Keep each entry under ~10 lines.
 
 ---
 
-## D-006 — From SPI on: owner designs and tests, AI writes the driver code
+## D-006 — After the first I2C transfers: AI writes driver code, owner reviews
 - **Date:** 2026-11-25
 - **Context:** UART and I2C were written by hand to learn register-level work. Repeating
   that for every protocol is slow and trains typing more than design, which is the weaker
   skill.
-- **Decision:** I2C is still finished by hand. From SPI on, the owner writes the design
+- **Decision:** `i2c_probe` and `i2c_read_regs` written by hand; from `i2c_write_reg` on
+  (2026-11-29, moved forward from SPI), the owner writes the design
   (API, states, error and timeout handling) and the test cases; the AI writes the code;
   the owner reviews it and must be able to explain every line (AGENTS.md, Roles).
 - **Options considered:** keep writing every driver by hand; let the AI design and code.

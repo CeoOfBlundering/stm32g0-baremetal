@@ -19,8 +19,35 @@ Short entries, newest at the top. What was done, what broke, what is next.
   `Address write: 68` (bits 1101000, W = 0) + ACK + STOP. SCL period ~10 us (100 kHz).
   The short SDA spike after the ACK is the hand-over: the MPU6050 releases SDA after the
   9th clock, then the master pulls it low again to make the STOP (SDA rising while SCL high).
-- Next: `i2c_write_reg` / `i2c_read_regs` with a repeated start, read WHO_AM_I (0x75),
-  expect 0x68.
+- `i2c_read_regs(addr, reg, buf, len)` (owner): phase 1 writes the register number with
+  AUTOEND = 0 and ends on TC (SCL held low); phase 2 sets START again (repeated start) with
+  RD_WRN, NBYTES = len, AUTOEND. `wait_or_nack(flag)` waits for a flag or NACKF and, on NACK,
+  for the STOP the hardware sends by itself (RM0444 §32.4.9). Args checked first:
+  `len` 1..255 (NBYTES without RELOAD), `buf != NULL`, else `I2C_BAD_ARG`.
+- Bugs caught in review: reading RXDR before RXNE plus `buf[i-1]` (with `size_t i = 0`
+  that is `buf[SIZE_MAX]`, a silent RAM write); a trailing `else` that turned NACK into
+  TIMEOUT; `buf == NULL` instead of `!=` in the argument check; missing ICR clear.
+  No BUSY wait in phase 2: the bus is still ours (BUSY = 1 until STOP), it would always
+  time out. MISRA 15.7 only asks for `else` after an `if ... else if` chain, not after a
+  single `if`.
+- `imu whoami` -> `WHO_AM_I: 0x72`, not 0x68. The transfer works (address 0x68 ACKs, a
+  value comes back); 0x72 is a known value on GY-521 boards whose die is not a genuine
+  MPU-6050. Bus address and chip ID are different things that only match on the genuine
+  part. To check before trusting the data: wake it (PWR_MGMT_1) and read the accelerometer
+  at rest.
+- `imu status`: PWR_MGMT_1 = 0x40 at power-up, the genuine reset value (SLEEP = 1), so the
+  register map matches at least there.
+- `i2c_write_reg(addr, reg, value)` (AI-written from here on, owner reviews; D-006 now
+  applies to the rest of I2C): one transfer, NBYTES = 2, AUTOEND, TXIS twice, end on STOPF
+  (with AUTOEND = 1 there is no TC). Sequential `if (status == I2C_OK)` blocks instead of
+  nesting.
+- `imu wake` (PWR_MGMT_1 = 0x00) and `imu accel` (6 raw bytes from 0x3B).
+  Asleep: all zero. Awake, board flat: ax 0xFB3C (-1220), ay 0xFFC0 (-64), az 0xBF40
+  (-16576). |a| = 16621 counts = 1.01 g at +-2 g (16384/g), so the data is physically
+  right; the 0x72 clone behaves like an MPU-6050. Z reads -1 g: sign depends on which way
+  the board faces (to be checked by flipping it). ax -0.07 g = ~4 deg tilt or offset.
+- Next: repeated-start capture, signed print (`cli_print_i32`, host-tested), conversion
+  to mg, decide what to do with a non-0x68 WHO_AM_I.
 
 ---
 
