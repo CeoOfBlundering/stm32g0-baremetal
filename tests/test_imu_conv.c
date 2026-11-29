@@ -2,7 +2,8 @@
 // firmware.
 //
 // Build and run from the repository root:
-//   gcc -std=c11 -Wall -Wextra -Werror -Wshadow -Wconversion -Isrc src/imu_conv.c tests/test_imu_conv.c -o test_imu_conv
+//   gcc -std=c11 -g -Wall -Wextra -Werror -Wshadow -Wconversion \
+//       -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc src/imu_conv.c tests/test_imu_conv.c -o test_imu_conv
 //   ./test_imu_conv
 // Exit code is non-zero if any test fails.
 

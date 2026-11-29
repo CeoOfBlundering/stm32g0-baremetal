@@ -15,7 +15,7 @@ network, a triple-modular-redundancy (TMR) fault-voting demo and a black-box dat
 |---|---|---|---|
 | USART2 TX | Interrupt + 64-byte ring buffer | Done | Logic analyzer (polling version), 92-char string through a 63-byte buffer |
 | USART2 RX | Interrupt + 64-byte ring buffer | Done | Echo test with a busy `main` loop, overrun recovery |
-| CLI | Line editor, tokenizer, command table | Done | 43 host-side unit tests; on the board via the ST-LINK virtual COM port |
+| CLI | Line editor, tokenizer, command table | Done | 50 host-side unit tests (with sanitizers); on the board via the ST-LINK virtual COM port |
 | I2C1 | Controller, polling, 100 kHz, bounded waits | Done | `i2c scan` finds 0x68; logic analyzer shows ACK only at 0x68; register read with repeated start and register write on the MPU6050 |
 | MPU6050 IMU | Verified init, raw accelerometer; mg conversion (integer math) not wired to the CLI yet | In progress | Reads 1.01 g at rest (board is a 0x72 clone); 16 host tests for the conversions |
 | SPI (microSD, MCP2515) | | Planned | |
@@ -53,8 +53,12 @@ first word up in a `const` command table. No part of the CLI calls the UART dire
 output goes through a callback, so the whole thing is unit-tested on the PC:
 
 ```sh
-gcc -std=c11 -Wall -Wextra -Werror -Wshadow -Wconversion -Isrc src/cli.c tests/test_cli.c -o test_cli && ./test_cli
+gcc -std=c11 -g -Wall -Wextra -Werror -Wshadow -Wconversion -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc src/cli.c tests/test_cli.c -o test_cli && ./test_cli
+gcc -std=c11 -g -Wall -Wextra -Werror -Wshadow -Wconversion -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc src/imu_conv.c tests/test_imu_conv.c -o test_imu_conv && ./test_imu_conv
 ```
+
+The sanitizers stop a test run on undefined behaviour or an out-of-bounds access even when
+the output happens to look right (a `-value` on `INT32_MIN` passes the plain build).
 
 ### USART2 TX
 

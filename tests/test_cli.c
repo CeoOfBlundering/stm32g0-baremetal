@@ -1,7 +1,8 @@
 // Host-side unit tests for the CLI line editor (src/cli.c). PC only, not part of the firmware.
 //
 // Build and run from the repository root:
-//   gcc -std=c11 -Wall -Wextra -Werror -Wshadow -Wconversion -Isrc src/cli.c tests/test_cli.c -o test_cli
+//   gcc -std=c11 -g -Wall -Wextra -Werror -Wshadow -Wconversion \
+//       -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc src/cli.c tests/test_cli.c -o test_cli
 //   ./test_cli
 // Exit code is non-zero if any test fails.
 
@@ -178,6 +179,18 @@ static void check_u32(const char *name, uint32_t value, const char *want) {
     if (!ok) { failures++; }
 }
 
+static void check_i32(const char *name, int32_t value, const char *want) {
+    cli_init(out_capture);
+    out_len = 0U;
+    out_buf[0] = '\0';
+
+    cli_print_i32(value);
+
+    bool ok = (strcmp(out_buf, want) == 0);
+    printf("%-28s %s  (out=\"%s\")\n", name, ok ? "PASS" : "FAIL", out_buf);
+    if (!ok) { failures++; }
+}
+
 static void check_hex8(const char *name, uint8_t value, const char *want) {
     cli_init(out_capture);
     out_len = 0U;
@@ -242,6 +255,15 @@ int main(void) {
     check_u32("u32: two digits", 42U,         "42");
     check_u32("u32: inner zeros", 1000U,      "1000");
     check_u32("u32: UINT32_MAX", UINT32_MAX,  "4294967295");
+
+    // Signed decimal printing
+    check_i32("i32: zero",          0,          "0");
+    check_i32("i32: one",           1,          "1");
+    check_i32("i32: minus one",     -1,         "-1");
+    check_i32("i32: bench az in mg", -1012,     "-1012");
+    check_i32("i32: inner zeros",   1000,       "1000");
+    check_i32("i32: INT32_MAX",     INT32_MAX,  "2147483647");
+    check_i32("i32: INT32_MIN",     INT32_MIN,  "-2147483648");
 
     // Hex printing (FAIL until cli_print_hex8 is implemented)
     check_hex8("hex8: zero",          0x00U, "0x00");

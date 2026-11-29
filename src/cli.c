@@ -206,6 +206,20 @@ void cli_print_u32(uint32_t value) {
     cli_print(&buf[i]);
 }
 
+void cli_print_i32(int32_t value) {
+    uint32_t magnitude;
+    if (value < 0) {
+        cli_print("-");
+        // Not -value: for INT32_MIN that overflows int32_t (undefined behaviour).
+        // Unsigned arithmetic wraps modulo 2^32 by definition, so 0 - (2^32 - n) = n.
+        magnitude = 0U - (uint32_t)value;
+    }
+    else {
+        magnitude = (uint32_t)value;
+    }
+    cli_print_u32(magnitude);
+}
+
 void cli_print_hex8(uint8_t value) {
     char buf[5]; // 4 bytes for 0xAB Hex, 1 byte for '\0'
     static const char hex[] = "0123456789ABCDEF";
