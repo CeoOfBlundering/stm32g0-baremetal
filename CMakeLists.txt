@@ -23,6 +23,8 @@ add_executable(firmware
         src/cli.h
         src/commands.c
         src/commands.h
+        src/imu_conv.c
+        src/imu_conv.h
         drivers/i2c.c
         drivers/i2c.h
         drivers/mpu6050.c

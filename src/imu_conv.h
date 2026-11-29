@@ -1,0 +1,21 @@
+//
+// IMU conversions: pure integer math, no hardware access, unit-tested on the PC
+// (tests/test_imu_conv.c). The Cortex-M0+ has no FPU, so results are integers in
+// milli-units (mg) instead of float g.
+//
+
+#ifndef STM32_BAREMETAL_IMU_CONV_H
+#define STM32_BAREMETAL_IMU_CONV_H
+
+#include <stdint.h>
+
+#define IMU_ACCEL_2G_COUNTS_PER_G 16384  // MPU6050 AFS_SEL = 0 (+-2 g)
+
+// Two bytes, high byte first, two's complement -> signed 16-bit value.
+int16_t imu_be16(uint8_t hi, uint8_t lo);
+
+// Accelerometer count at +-2 g -> milli-g, rounded to nearest (halves away from zero).
+// The range is in the name so a different AFS_SEL cannot use it by mistake.
+int32_t imu_accel_mg_2g(int16_t raw);
+
+#endif //STM32_BAREMETAL_IMU_CONV_H

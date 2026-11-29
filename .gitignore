@@ -67,3 +67,4 @@ ref/
 
 # Test file (gcc)
 /test_cli
+/test_imu_conv

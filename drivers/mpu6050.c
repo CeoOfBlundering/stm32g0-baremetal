@@ -8,6 +8,7 @@
 #include <stddef.h>
 
 #include "i2c.h"
+#include "imu_conv.h"
 
 #define MPU6050_ADDR        0x68U  // AD0 low (GY-521 default)
 
@@ -124,12 +125,6 @@ static enum mpu6050_status configure(void) {
     return status;
 }
 
-// High byte first, two's complement. Converting a uint16_t above 32767 to int16_t is
-// implementation-defined before C23; GCC wraps modulo 2^16, which is what we want.
-static int16_t be16(uint8_t hi, uint8_t lo) {
-    return (int16_t)(((uint16_t)hi << 8U) | lo);
-}
-
 enum mpu6050_status mpu6050_init(uint8_t *who_am_i) {
     uint8_t id = 0U;
     verify_retries = 0U;
@@ -176,9 +171,9 @@ enum mpu6050_status mpu6050_read_accel(struct mpu6050_raw *out) {
         uint8_t raw[ACCEL_BYTES] = {0U};
         status = from_i2c(i2c_read_regs(MPU6050_ADDR, REG_ACCEL_XOUT_H, raw, ACCEL_BYTES));
         if (status == MPU6050_OK) {
-            out->ax = be16(raw[0], raw[1]);
-            out->ay = be16(raw[2], raw[3]);
-            out->az = be16(raw[4], raw[5]);
+            out->ax = imu_be16(raw[0], raw[1]);
+            out->ay = imu_be16(raw[2], raw[3]);
+            out->az = imu_be16(raw[4], raw[5]);
         }
     }
     return status;

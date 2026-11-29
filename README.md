@@ -17,7 +17,7 @@ network, a triple-modular-redundancy (TMR) fault-voting demo and a black-box dat
 | USART2 RX | Interrupt + 64-byte ring buffer | Done | Echo test with a busy `main` loop, overrun recovery |
 | CLI | Line editor, tokenizer, command table | Done | 43 host-side unit tests; on the board via the ST-LINK virtual COM port |
 | I2C1 | Controller, polling, 100 kHz, bounded waits | Done | `i2c scan` finds 0x68; logic analyzer shows ACK only at 0x68; register read with repeated start and register write on the MPU6050 |
-| MPU6050 IMU | Raw accelerometer read over I2C | In progress | Reads 1.01 g at rest (board is a 0x72 clone) |
+| MPU6050 IMU | Verified init, raw accelerometer; mg conversion (integer math) not wired to the CLI yet | In progress | Reads 1.01 g at rest (board is a 0x72 clone); 16 host tests for the conversions |
 | SPI (microSD, MCP2515) | | Planned | |
 | CAN via MCP2515 | | Planned | Two-node bus |
 | DMA | | Planned | |
@@ -93,7 +93,7 @@ ST-LINK, e.g. with the ST-LINK GDB server from STM32CubeCLT or STM32CubeProgramm
 
 ```
 src/            main.c, CLI (cli.c) and the command table (commands.c)
-tests/          host-side unit tests for the CLI (gcc on the PC)
+tests/          host-side unit tests for the CLI and IMU conversions (gcc on the PC)
 drivers/        peripheral drivers, one .h/.c pair per peripheral
 startup/        vector table and reset handler (CMSIS template)
 linker/         linker script for 128 KB flash / 36 KB RAM
