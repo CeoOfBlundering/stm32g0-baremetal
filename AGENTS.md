@@ -21,9 +21,9 @@ The owner must be able to explain every line in an interview. Follow these rules
   against the transfer checklist: bus sequence, number of transfers, CR2 fields per
   transfer, flag per byte, failure -> status, cleanup. The owner must be able to explain
   every line. See D-006.
-- **After that, you may write any code, including drivers.** For every change that
-  touches peripheral registers, explain in your reply which registers/bits you used,
-  why, and the RM0444 section. Keep that explanation out of the code (see Comments).
+- For every change you write that touches peripheral registers, explain in your reply
+  which registers/bits you used, why, and the RM0444 section. Keep that explanation out
+  of the code (see Comments).
 - If the owner asks "why" about any line, answer with the mechanism (registers, timing,
   bus behaviour), not just the fix.
 - Commit only when the owner explicitly asks; otherwise leave changes for the owner to review.
