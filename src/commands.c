@@ -7,6 +7,7 @@
 #include <string.h>
 
 #include "i2c.h"
+#include "mpu6050.h"
 #include "uart.h"
 
 #define FW_VERSION "stm32-baremetal 0.1.0"
@@ -14,26 +15,19 @@
 #define I2C_ADDR_FIRST 0x08U  // 0x00-0x07 and 0x78-0x7F are reserved (I2C spec)
 #define I2C_ADDR_LAST  0x77U
 
-#define MPU6050_ADDR       0x68U  // AD0 low (GY-521 default)
-#define MPU6050_WHO_AM_I   0x75U  // reads 0x68 on a genuine MPU6050
-#define MPU6050_PWR_MGMT_1 0x6BU  // reset value 0x40: SLEEP = 1
-#define MPU6050_ACCEL_XOUT_H 0x3BU  // X, Y, Z: 6 bytes, high byte first
-#define MPU6050_ACCEL_BYTES  6U
-
 static void print_stat(const char *name, uint32_t value);
 static void cmd_help(size_t argc, char *argv[]);
 static void cmd_version(size_t argc, char *argv[]);
 static void cmd_uart(size_t argc, char *argv[]);
 static void cmd_i2c(size_t argc, char *argv[]);
 static void cmd_imu(size_t argc, char *argv[]);
-static void imu_accel_raw(void);
 
 const struct cli_command cli_commands[] = {
     { "help",    cmd_help,    "list commands" },
     { "version", cmd_version, "firmware version" },
     { "uart",    cmd_uart,    "uart stats: RX drop and overrun counters" },
     { "i2c",     cmd_i2c,     "i2c scan: list responding 7-bit addresses" },
-    { "imu",     cmd_imu,     "imu whoami | status | wake | accel" },
+    { "imu",     cmd_imu,     "imu init | accel | wake | sleep" },
 };
 
 const size_t cli_commands_count = sizeof(cli_commands) / sizeof(cli_commands[0]);
@@ -106,16 +100,22 @@ static void cmd_i2c(size_t argc, char *argv[]) {
     }
 }
 
-static const char *i2c_status_str(enum i2c_status st) {
+static const char *mpu6050_status_str(enum mpu6050_status st) {
     const char *s;
-    if (st == I2C_OK) {
+    if (st == MPU6050_OK) {
         s = "ok";
     }
-    else if (st == I2C_NACK) {
-        s = "nack";
+    else if (st == MPU6050_CLONE_ID) {
+        s = "ok, but not a genuine MPU6050 (known clone ID)";
     }
-    else if (st == I2C_TIMEOUT) {
-        s = "timeout";
+    else if (st == MPU6050_UNKNOWN_ID) {
+        s = "unknown WHO_AM_I, device left untouched";
+    }
+    else if (st == MPU6050_BUS_ERROR) {
+        s = "i2c error";
+    }
+    else if (st == MPU6050_VERIFY_FAILED) {
+        s = "register write did not stick";
     }
     else {
         s = "bad arg";
@@ -123,62 +123,60 @@ static const char *i2c_status_str(enum i2c_status st) {
     return s;
 }
 
-static void print_reg(const char *name, uint8_t reg) {
-    uint8_t value = 0U;
-    enum i2c_status st = i2c_read_regs(MPU6050_ADDR, reg, &value, 1U);
-    cli_print(name);
+static void print_result(const char *what, enum mpu6050_status st) {
+    cli_print(what);
     cli_print(": ");
-    if (st == I2C_OK) {
-        cli_print_hex8(value);
-    }
-    else {
-        cli_print("i2c error: ");
-        cli_print(i2c_status_str(st));
-    }
+    cli_print(mpu6050_status_str(st));
     cli_print("\r\n");
 }
 
-// Raw accelerometer bytes (high, low) per axis; at rest on a table Z should be
-// near 0x40 0x00 (+16384 = +1 g at the default +-2 g range).
-static void imu_accel_raw(void) {
-    uint8_t raw[MPU6050_ACCEL_BYTES] = {0U};
-    enum i2c_status st = i2c_read_regs(MPU6050_ADDR, MPU6050_ACCEL_XOUT_H, raw,
-                                       MPU6050_ACCEL_BYTES);
-    if (st == I2C_OK) {
-        const char *const names[3] = { "ax: ", "ay: ", "az: " };
-        for (size_t i = 0U; i < 3U; i++) {
-            cli_print(names[i]);
-            cli_print_hex8(raw[2U * i]);         // high byte
-            cli_print(" ");
-            cli_print_hex8(raw[(2U * i) + 1U]);  // low byte
-            cli_print("\r\n");
-        }
+// Raw count as two hex bytes (high, low) until a signed print exists.
+static void print_axis(const char *name, int16_t value) {
+    uint16_t bits = (uint16_t)value;
+    cli_print(name);
+    cli_print_hex8((uint8_t)(bits >> 8U));
+    cli_print(" ");
+    cli_print_hex8((uint8_t)(bits & 0xFFU));
+    cli_print("\r\n");
+}
+
+static void imu_init(void) {
+    uint8_t id = 0U;
+    enum mpu6050_status st = mpu6050_init(&id);
+    cli_print("WHO_AM_I: ");
+    cli_print_hex8(id);
+    cli_print("\r\n");
+    print_result("init", st);
+    print_stat("write retries", mpu6050_verify_retries());
+}
+
+static void imu_accel(void) {
+    struct mpu6050_raw a = {0};
+    enum mpu6050_status st = mpu6050_read_accel(&a);
+    if (st == MPU6050_OK) {
+        print_axis("ax: ", a.ax);
+        print_axis("ay: ", a.ay);
+        print_axis("az: ", a.az);
     }
     else {
-        cli_print("i2c error: ");
-        cli_print(i2c_status_str(st));
-        cli_print("\r\n");
+        print_result("accel", st);
     }
 }
 
 static void cmd_imu(size_t argc, char *argv[]) {
-    if ((argc == 2U) && (strcmp(argv[1], "whoami") == 0)) {
-        print_reg("WHO_AM_I", MPU6050_WHO_AM_I);
-    }
-    else if ((argc == 2U) && (strcmp(argv[1], "status") == 0)) {
-        print_reg("WHO_AM_I", MPU6050_WHO_AM_I);
-        print_reg("PWR_MGMT_1", MPU6050_PWR_MGMT_1);
-    }
-    else if ((argc == 2U) && (strcmp(argv[1], "wake") == 0)) {
-        enum i2c_status st = i2c_write_reg(MPU6050_ADDR, MPU6050_PWR_MGMT_1, 0x00U);
-        cli_print("wake: ");
-        cli_print(i2c_status_str(st));
-        cli_print("\r\n");
+    if ((argc == 2U) && (strcmp(argv[1], "init") == 0)) {
+        imu_init();
     }
     else if ((argc == 2U) && (strcmp(argv[1], "accel") == 0)) {
-        imu_accel_raw();
+        imu_accel();
+    }
+    else if ((argc == 2U) && (strcmp(argv[1], "wake") == 0)) {
+        print_result("wake", mpu6050_wake());
+    }
+    else if ((argc == 2U) && (strcmp(argv[1], "sleep") == 0)) {
+        print_result("sleep", mpu6050_sleep());
     }
     else {
-        cli_print("usage: imu whoami | status | wake | accel\r\n");
+        cli_print("usage: imu init | accel | wake | sleep\r\n");
     }
 }

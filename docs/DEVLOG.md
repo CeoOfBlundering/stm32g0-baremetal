@@ -46,6 +46,26 @@ Short entries, newest at the top. What was done, what broke, what is next.
   (-16576). |a| = 16621 counts = 1.01 g at +-2 g (16384/g), so the data is physically
   right; the 0x72 clone behaves like an MPU-6050. Z reads -1 g: sign depends on which way
   the board faces (to be checked by flipping it). ax -0.07 g = ~4 deg tilt or offset.
+- `drivers/mpu6050.c/.h` (AI-written, owner reviewed): `mpu6050_init` = WHO_AM_I check
+  (0x68 OK; 0x70/0x72/0x98 accepted as known clones with a warning; anything else is left
+  untouched) -> DEVICE_RESET, polled until the bit clears (the register map gives no reset
+  time) -> wake with CLKSEL = PLL on the X gyro -> +-2 g, +-250 deg/s, 44 Hz DLPF, 100 Hz.
+  Reset is there because an MCU reset or reflash does not reset the sensor. The CLI no
+  longer knows register numbers. Settings are fine for the bench; the black box will
+  likely need +-8/16 g.
+- Bug: right after `imu init` the accelerometer read all zeros; a manual sleep + wake fixed
+  it. Cause: the first write after DEVICE_RESET was ACKed but not applied, so the sensor
+  stayed asleep. Fix: every config write is read back and retried (`write_verify`, at most
+  300 tries); `imu init` prints the retry count: 1 on this board, and data is live right
+  after init. Status `MPU6050_VERIFY_FAILED` if a value never sticks.
+- Side observation: before init the low two bits of every sample were 0; with the 44 Hz
+  low-pass on they are not, consistent with the filter averaging samples. Also confirms the
+  config writes took effect.
+- Sleep test: values read while asleep are the last sample before sleep (frozen), not the
+  last value read.
+- Orientation test (hand-held): chip down az = -16600, chip up az = +16688, 90 deg ax =
+  +16092. Z two-point: scale 16644 counts/g (+1.6 % vs 16384), offset +44 counts (~3 mg):
+  the 1.01 g is mostly scale error, not offset.
 - Errata (ES0418, rev Y) checked for I2C controller use: 2.11.1 not hit (I2CCLK 16 MHz,
   needs >= 4 MHz in Standard mode); 2.11.2 spurious BERR has no effect on the transfer and
   we do not enable its interrupt; 2.11.3/2.11.4 are target-mode only. **2.11.6** (second

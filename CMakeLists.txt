@@ -25,6 +25,8 @@ add_executable(firmware
         src/commands.h
         drivers/i2c.c
         drivers/i2c.h
+        drivers/mpu6050.c
+        drivers/mpu6050.h
 )
 
 target_include_directories(firmware PRIVATE
