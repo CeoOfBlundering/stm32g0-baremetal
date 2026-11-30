@@ -17,6 +17,8 @@
 #define REG_GYRO_CONFIG     0x1BU
 #define REG_ACCEL_CONFIG    0x1CU
 #define REG_ACCEL_XOUT_H    0x3BU  // X, Y, Z: 6 bytes, high byte first
+#define REG_TEMP_OUT_H      0x41U  // 2 bytes, high byte first
+#define REG_GYRO_XOUT_H     0x43U  // X, Y, Z: 6 bytes, high byte first
 #define REG_PWR_MGMT_1      0x6BU
 #define REG_WHO_AM_I        0x75U
 
@@ -31,10 +33,15 @@
 
 #define SMPLRT_DIV_100HZ    9U     // 1 kHz / (1 + 9) with the low-pass filter on
 #define DLPF_44HZ           3U     // accel 44 Hz / gyro 42 Hz bandwidth, ~4.9 ms delay
-#define GYRO_FS_250DPS      0x00U  // FS_SEL = 0: 131 LSB per deg/s
-#define ACCEL_FS_2G         0x00U  // AFS_SEL = 0: 16384 LSB per g; see mpu6050_read_accel_mg
+#define GYRO_FS_250DPS      0x00U  // FS_SEL = 0: 131 LSB per deg/s; see decode_gyro
+#define ACCEL_FS_2G         0x00U  // AFS_SEL = 0: 16384 LSB per g; see decode_accel
 
 #define ACCEL_BYTES         6U
+#define GYRO_BYTES          6U
+#define TEMP_BYTES          2U
+#define SAMPLE_BYTES        14U    // from ACCEL_XOUT_H: accel 0-5, temp 6-7, gyro 8-13
+#define SAMPLE_TEMP_OFFSET  6U
+#define SAMPLE_GYRO_OFFSET  8U
 #define RESET_POLLS         1000U  // one register read each, ~0.3 ms at 100 kHz
 #define VERIFY_TRIES        300U   // write + read back, ~0.7 ms each: ~200 ms at most
 
@@ -161,15 +168,69 @@ enum mpu6050_status mpu6050_sleep(void) {
     return write_verify(REG_PWR_MGMT_1, PWR_SLEEP | PWR_CLKSEL_PLL_XG);
 }
 
+// b points at 6 bytes: X, Y, Z, high byte first. The conversion must match ACCEL_FS_2G.
+static void decode_accel(const uint8_t *b, struct mpu6050_mg *a) {
+    a->ax = imu_accel_mg_2g(imu_be16(b[0], b[1]));
+    a->ay = imu_accel_mg_2g(imu_be16(b[2], b[3]));
+    a->az = imu_accel_mg_2g(imu_be16(b[4], b[5]));
+}
+
+// b points at 6 bytes: X, Y, Z, high byte first. The conversion must match GYRO_FS_250DPS.
+static void decode_gyro(const uint8_t *b, struct mpu6050_mdps *g) {
+    g->gx = imu_gyro_mdps_250(imu_be16(b[0], b[1]));
+    g->gy = imu_gyro_mdps_250(imu_be16(b[2], b[3]));
+    g->gz = imu_gyro_mdps_250(imu_be16(b[4], b[5]));
+}
+
+static int32_t decode_temp(const uint8_t *b) {
+    return imu_temp_cdeg(imu_be16(b[0], b[1]));
+}
+
+enum mpu6050_status mpu6050_read_sample(struct mpu6050_sample *out) {
+    enum mpu6050_status status = MPU6050_BAD_ARG;
+    if (out != NULL) {
+        uint8_t raw[SAMPLE_BYTES] = {0U};
+        status = from_i2c(i2c_read_regs(MPU6050_ADDR, REG_ACCEL_XOUT_H, raw, SAMPLE_BYTES));
+        if (status == MPU6050_OK) {
+            decode_accel(&raw[0], &out->accel);
+            out->temp_cdeg = decode_temp(&raw[SAMPLE_TEMP_OFFSET]);
+            decode_gyro(&raw[SAMPLE_GYRO_OFFSET], &out->gyro);
+        }
+    }
+    return status;
+}
+
 enum mpu6050_status mpu6050_read_accel_mg(struct mpu6050_mg *out) {
     enum mpu6050_status status = MPU6050_BAD_ARG;
     if (out != NULL) {
-        struct mpu6050_raw raw = {0};
-        status = mpu6050_read_accel(&raw);
+        uint8_t raw[ACCEL_BYTES] = {0U};
+        status = from_i2c(i2c_read_regs(MPU6050_ADDR, REG_ACCEL_XOUT_H, raw, ACCEL_BYTES));
         if (status == MPU6050_OK) {
-            out->ax = imu_accel_mg_2g(raw.ax);  // must match ACCEL_FS_2G in configure()
-            out->ay = imu_accel_mg_2g(raw.ay);
-            out->az = imu_accel_mg_2g(raw.az);
+            decode_accel(raw, out);
+        }
+    }
+    return status;
+}
+
+enum mpu6050_status mpu6050_read_gyro_mdps(struct mpu6050_mdps *out) {
+    enum mpu6050_status status = MPU6050_BAD_ARG;
+    if (out != NULL) {
+        uint8_t raw[GYRO_BYTES] = {0U};
+        status = from_i2c(i2c_read_regs(MPU6050_ADDR, REG_GYRO_XOUT_H, raw, GYRO_BYTES));
+        if (status == MPU6050_OK) {
+            decode_gyro(raw, out);
+        }
+    }
+    return status;
+}
+
+enum mpu6050_status mpu6050_read_temp_cdeg(int32_t *out) {
+    enum mpu6050_status status = MPU6050_BAD_ARG;
+    if (out != NULL) {
+        uint8_t raw[TEMP_BYTES] = {0U};
+        status = from_i2c(i2c_read_regs(MPU6050_ADDR, REG_TEMP_OUT_H, raw, TEMP_BYTES));
+        if (status == MPU6050_OK) {
+            *out = decode_temp(raw);
         }
     }
     return status;

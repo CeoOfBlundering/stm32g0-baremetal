@@ -4,6 +4,31 @@ Short entries, newest at the top. What was done, what broke, what is next.
 
 ---
 
+## 2026-11-30
+- D-007: no mounting correction for now, `imu accel` stays in the sensor frame.
+- Fixed a broken host-test build: a `//` comment ending in a backslash (added in f9c6bf1)
+  continued onto the next line and failed `-Werror=comment`. Lesson: rerun the tests after
+  any edit, comments included.
+- Gyro and temperature: `imu_gyro_mdps_250` and `imu_temp_cdeg` in `imu_conv` (30 host
+  tests). Driver: `mpu6050_read_sample` reads all 14 bytes from 0x3B in one burst, which the
+  register map (rev 4.0, section 4.18) guarantees to come from one sampling instant; single
+  reads (`read_accel_mg`, `read_gyro_mdps`, `read_temp_cdeg`) are kept and documented as
+  possibly from different samples. Shared `decode_accel` / `decode_gyro` hold the
+  conversions that must match the configured ranges. CLI: `imu read`.
+- "Bus stuck" on the first try: only 3V3 and GND were wired. Without SDA/SCL the STM32 side
+  has no pull-ups (they are on the GY-521), the lines float and BUSY never clears. The
+  timeouts did their job: the scan stopped with a message instead of hanging.
+- Verified at rest: accel 38 31 -1018 mg; gyro bias about -1.9 / -0.2 / +0.7 deg/s (would
+  integrate to ~117 deg of false rotation per minute: calibration needed before any angle
+  estimate). Spinning the board flat, counter-clockwise seen from above: gz -14 to -24
+  deg/s, gx and gy stay at bias. Negative is right for a chip-down sensor (its Z points
+  down).
+- Temperature reads 41-42 C, too high for the room. Hypothesis: the 0x72 clone uses the
+  MPU-6500 formula (raw / 333.87 + 21 C), which gives ~25.7 C for the same raw value. Not
+  verified yet (needs a reference temperature).
+
+---
+
 ## 2026-11-29
 - `i2c_probe(addr)` written (owner): BUSY wait, one CR2 write (SADD = addr << 1, AUTOEND,
   START, NBYTES = 0), STOPF wait, NACKF decides OK/NACK, STOPCF + NACKCF cleared on every

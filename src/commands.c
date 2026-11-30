@@ -27,7 +27,7 @@ const struct cli_command cli_commands[] = {
     { "version", cmd_version, "firmware version" },
     { "uart",    cmd_uart,    "uart stats: RX drop and overrun counters" },
     { "i2c",     cmd_i2c,     "i2c scan: list responding 7-bit addresses" },
-    { "imu",     cmd_imu,     "imu init | accel | wake | sleep" },
+    { "imu",     cmd_imu,     "imu init | read | accel | wake | sleep" },
 };
 
 const size_t cli_commands_count = sizeof(cli_commands) / sizeof(cli_commands[0]);
@@ -136,6 +136,34 @@ static void print_mg(const char *name, int32_t mg) {
     cli_print(" mg\r\n");
 }
 
+// "label x y z unit" on one line.
+static void print_xyz(const char *label, int32_t x, int32_t y, int32_t z, const char *unit) {
+    cli_print(label);
+    cli_print_i32(x);
+    cli_print(" ");
+    cli_print_i32(y);
+    cli_print(" ");
+    cli_print_i32(z);
+    cli_print(unit);
+}
+
+// One sampling instant (14-byte burst). Temperature stays in hundredths of a degree
+// until a decimal print exists.
+static void imu_read(void) {
+    struct mpu6050_sample smp = {0};
+    enum mpu6050_status st = mpu6050_read_sample(&smp);
+    if (st == MPU6050_OK) {
+        print_xyz("accel: ", smp.accel.ax, smp.accel.ay, smp.accel.az, " mg\r\n");
+        print_xyz("gyro:  ", smp.gyro.gx, smp.gyro.gy, smp.gyro.gz, " mdps\r\n");
+        cli_print("temp:  ");
+        cli_print_i32(smp.temp_cdeg);
+        cli_print(" cdeg\r\n");
+    }
+    else {
+        print_result("read", st);
+    }
+}
+
 static void imu_init(void) {
     uint8_t id = 0U;
     enum mpu6050_status st = mpu6050_init(&id);
@@ -163,6 +191,9 @@ static void cmd_imu(size_t argc, char *argv[]) {
     if ((argc == 2U) && (strcmp(argv[1], "init") == 0)) {
         imu_init();
     }
+    else if ((argc == 2U) && (strcmp(argv[1], "read") == 0)) {
+        imu_read();
+    }
     else if ((argc == 2U) && (strcmp(argv[1], "accel") == 0)) {
         imu_accel();
     }
@@ -173,6 +204,6 @@ static void cmd_imu(size_t argc, char *argv[]) {
         print_result("sleep", mpu6050_sleep());
     }
     else {
-        cli_print("usage: imu init | accel | wake | sleep\r\n");
+        cli_print("usage: imu init | read | accel | wake | sleep\r\n");
     }
 }

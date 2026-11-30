@@ -29,13 +29,35 @@ struct mpu6050_mg {
     int32_t az;
 };
 
+// Angular rate in milli-degrees per second.
+struct mpu6050_mdps {
+    int32_t gx;
+    int32_t gy;
+    int32_t gz;
+};
+
+// One sampling instant: accelerometer, gyroscope and die temperature.
+struct mpu6050_sample {
+    struct mpu6050_mg accel;
+    struct mpu6050_mdps gyro;
+    int32_t temp_cdeg;  // hundredths of a degree C: 2534 = 25.34 C
+};
+
 // Identity check, device reset, wake, configuration: +-2 g, +-250 deg/s, 100 Hz,
 // 44 Hz low-pass. who_am_i may be NULL.
 enum mpu6050_status mpu6050_init(uint8_t *who_am_i);
 enum mpu6050_status mpu6050_wake(void);
 enum mpu6050_status mpu6050_sleep(void);
+
+// Standard read: one 14-byte burst, so all values come from the same sampling instant
+// (register map rev 4.0, section 4.18).
+enum mpu6050_status mpu6050_read_sample(struct mpu6050_sample *out);
+
+// Single reads. Called one after another they may come from different samples.
 enum mpu6050_status mpu6050_read_accel(struct mpu6050_raw *out);
 enum mpu6050_status mpu6050_read_accel_mg(struct mpu6050_mg *out);
+enum mpu6050_status mpu6050_read_gyro_mdps(struct mpu6050_mdps *out);
+enum mpu6050_status mpu6050_read_temp_cdeg(int32_t *out);
 
 // Extra write attempts the last verified writes needed (diagnostics).
 uint32_t mpu6050_verify_retries(void);
