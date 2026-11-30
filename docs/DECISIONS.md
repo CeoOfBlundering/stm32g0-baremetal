@@ -5,6 +5,20 @@ Newest at the top. Keep each entry under ~10 lines.
 
 ---
 
+## D-007 — IMU axes stay in the sensor frame; mounting correction deferred to the black box
+- **Date:** 2026-11-30
+- **Context:** The GY-521 sits chip-down on the breadboard (long header pins on the chip
+  side), so `az` reads about -1 g at rest. Turning a board over is a 180-degree rotation,
+  which flips two axes, not only Z.
+- **Options considered:** per-axis signs; signs plus axis swap (needed if the black box is
+  mounted in any orientation); rejecting mappings that are mirrors, since no real mounting
+  can produce them.
+- **Decision:** No correction for now: `imu accel` reports the sensor frame. Decide in the
+  black-box design, together with what to log: raw counts plus range and mounting (can be
+  recomputed if a setting was wrong) or corrected values.
+- **Consequences:** On this board Z is negative at rest; anyone reading the numbers needs
+  the mounting note in HARDWARE.md.
+
 ## D-006 — After the first I2C transfers: AI writes driver code, owner reviews
 - **Date:** 2026-11-25
 - **Context:** UART and I2C were written by hand to learn register-level work. Repeating
