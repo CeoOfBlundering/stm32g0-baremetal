@@ -20,3 +20,13 @@ static int32_t div_round(int32_t num, int32_t den) {
 int32_t imu_accel_mg_2g(int16_t raw) {
     return div_round((int32_t)raw * 1000, IMU_ACCEL_2G_COUNTS_PER_G);
 }
+
+// |raw| * 1000 <= 32 768 000, well inside int32_t.
+int32_t imu_gyro_mdps_250(int16_t raw) {
+    return div_round((int32_t)raw * 1000, IMU_GYRO_250_COUNTS_PER_DPS);
+}
+
+// 36.53 C is exactly 3653 hundredths, so the offset is added after rounding.
+int32_t imu_temp_cdeg(int16_t raw) {
+    return div_round((int32_t)raw * 100, 340) + 3653;
+}
