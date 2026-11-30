@@ -47,6 +47,11 @@
 
 static uint32_t verify_retries = 0U;
 
+// The 0x70/0x72 dies read about 16 C too warm with the MPU-6050 formula and match the room
+// plausibly with the MPU-6500 one (2026-11-30, no reference thermometer), so init picks
+// the formula from WHO_AM_I. 0x98 is unverified and keeps the MPU-6050 formula.
+static int32_t (*temp_cdeg)(int16_t raw) = imu_temp_cdeg_6050;
+
 static enum mpu6050_status from_i2c(enum i2c_status st) {
     return (st == I2C_OK) ? MPU6050_OK : MPU6050_BUS_ERROR;
 }
@@ -141,6 +146,8 @@ enum mpu6050_status mpu6050_init(uint8_t *who_am_i) {
     }
     if (status == MPU6050_OK) {
         enum mpu6050_status id_status = check_id(id);
+        temp_cdeg = ((id == ID_KNOWN_A) || (id == ID_KNOWN_B)) ? imu_temp_cdeg_6500
+                                                               : imu_temp_cdeg_6050;
         if (id_status != MPU6050_UNKNOWN_ID) {
             status = reset_device();
             if (status == MPU6050_OK) {
@@ -183,7 +190,7 @@ static void decode_gyro(const uint8_t *b, struct mpu6050_mdps *g) {
 }
 
 static int32_t decode_temp(const uint8_t *b) {
-    return imu_temp_cdeg(imu_be16(b[0], b[1]));
+    return temp_cdeg(imu_be16(b[0], b[1]));
 }
 
 enum mpu6050_status mpu6050_read_sample(struct mpu6050_sample *out) {

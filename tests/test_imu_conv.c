@@ -42,10 +42,10 @@ static void check_mg(const char *name, int16_t raw, int32_t expected) {
 static void check_conv(const char *kind, const char *name, int32_t got, int32_t expected) {
     tests++;
     if (got == expected) {
-        printf("%-5s %-28s PASS\n", kind, name);
+        printf("%-6s %-27s PASS\n", kind, name);
     }
     else {
-        printf("%-5s %-28s FAIL (got %ld, expected %ld)\n", kind, name, (long)got, (long)expected);
+        printf("%-6s %-27s FAIL (got %ld, expected %ld)\n", kind, name, (long)got, (long)expected);
         failures++;
     }
 }
@@ -81,14 +81,21 @@ int main(void) {
     check_conv("dps:", "largest positive",  imu_gyro_mdps_250(32767), 250130);
     check_conv("dps:", "smallest",          imu_gyro_mdps_250(-32768), -250137);
 
-    // Counts -> hundredths of a degree C (raw / 340 + 36.53)
-    check_conv("temp:", "zero = 36.53 C",   imu_temp_cdeg(0), 3653);
-    check_conv("temp:", "+1 C",             imu_temp_cdeg(340), 3753);
-    check_conv("temp:", "room 25.00 C",     imu_temp_cdeg(-3920), 2500);
-    check_conv("temp:", "1 count rounds down", imu_temp_cdeg(1), 3653);
-    check_conv("temp:", "2 counts round up", imu_temp_cdeg(2), 3654);
-    check_conv("temp:", "largest positive", imu_temp_cdeg(32767), 13290);
-    check_conv("temp:", "smallest",         imu_temp_cdeg(-32768), -5985);
+    // MPU-6050 temperature: hundredths of a degree C (raw / 340 + 36.53)
+    check_conv("temp:", "zero = 36.53 C",   imu_temp_cdeg_6050(0), 3653);
+    check_conv("temp:", "+1 C",             imu_temp_cdeg_6050(340), 3753);
+    check_conv("temp:", "room 25.00 C",     imu_temp_cdeg_6050(-3920), 2500);
+    check_conv("temp:", "1 count rounds down", imu_temp_cdeg_6050(1), 3653);
+    check_conv("temp:", "2 counts round up", imu_temp_cdeg_6050(2), 3654);
+    check_conv("temp:", "largest positive", imu_temp_cdeg_6050(32767), 13290);
+    check_conv("temp:", "smallest",         imu_temp_cdeg_6050(-32768), -5985);
+
+    // MPU-6500 family temperature: raw / 333.87 + 21
+    check_conv("t6500:", "zero = 21.00 C",    imu_temp_cdeg_6500(0), 2100);
+    check_conv("t6500:", "+1 C (334 counts)", imu_temp_cdeg_6500(334), 2200);
+    check_conv("t6500:", "bench raw 1584",    imu_temp_cdeg_6500(1584), 2574);
+    check_conv("t6500:", "largest positive",  imu_temp_cdeg_6500(32767), 11914);
+    check_conv("t6500:", "smallest",          imu_temp_cdeg_6500(-32768), -7715);
 
     printf("\n%s (%d tests, %d failing)\n", (failures == 0) ? "ALL PASS" : "FAILURES", tests, failures);
     return (failures == 0) ? 0 : 1;

@@ -23,7 +23,9 @@ int32_t imu_accel_mg_2g(int16_t raw);
 int32_t imu_gyro_mdps_250(int16_t raw);
 
 // Temperature count -> hundredths of a degree C (2534 = 25.34 C), rounded to nearest.
-// Register map rev 4.0, section 4.19: C = raw / 340 + 36.53.
-int32_t imu_temp_cdeg(int16_t raw);
+// MPU-6050 (register map rev 4.0, section 4.19): C = raw / 340 + 36.53.
+int32_t imu_temp_cdeg_6050(int16_t raw);
+// MPU-6500 family: C = raw / 333.87 + 21 (room-temperature offset taken as 0).
+int32_t imu_temp_cdeg_6500(int16_t raw);
 
 #endif //STM32_BAREMETAL_IMU_CONV_H

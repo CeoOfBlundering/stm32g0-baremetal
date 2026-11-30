@@ -27,6 +27,11 @@ int32_t imu_gyro_mdps_250(int16_t raw) {
 }
 
 // 36.53 C is exactly 3653 hundredths, so the offset is added after rounding.
-int32_t imu_temp_cdeg(int16_t raw) {
+int32_t imu_temp_cdeg_6050(int16_t raw) {
     return div_round((int32_t)raw * 100, 340) + 3653;
+}
+
+// raw * 100 / 333.87 = raw * 10000 / 33387; |raw| * 10000 <= 327 680 000 fits int32_t.
+int32_t imu_temp_cdeg_6500(int16_t raw) {
+    return div_round((int32_t)raw * 10000, 33387) + 2100;
 }

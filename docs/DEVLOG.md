@@ -24,8 +24,11 @@ Short entries, newest at the top. What was done, what broke, what is next.
   deg/s, gx and gy stay at bias. Negative is right for a chip-down sensor (its Z points
   down).
 - Temperature reads 41-42 C, too high for the room. Hypothesis: the 0x72 clone uses the
-  MPU-6500 formula (raw / 333.87 + 21 C), which gives ~25.7 C for the same raw value. Not
-  verified yet (needs a reference temperature).
+  MPU-6500 formula (raw / 333.87 + 21 C), which gives ~25.7 C for the same raw value.
+- Decided: init picks the temperature formula from WHO_AM_I through a function pointer
+  (0x70/0x72 -> MPU-6500 formula, 0x68 and the unverified 0x98 -> MPU-6050 formula), so
+  `decode_temp` never needs the ID. `imu read` now gives 27.13 C at home with the heating on
+  low: room plus a few degrees of self-heating. Still no reference thermometer.
 
 ---
 
