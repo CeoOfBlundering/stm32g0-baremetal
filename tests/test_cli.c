@@ -1,7 +1,7 @@
 // Host-side unit tests for the CLI line editor (src/cli.c). PC only, not part of the firmware.
 //
-// Build and run from the repository root:
-//   gcc -std=c11 -g -Wall -Wextra -Werror -Wshadow -Wconversion \
+// Build and run from the repository root (one command, split here for width):
+//   gcc -std=c11 -g -Wall -Wextra -Werror -Wshadow -Wconversion
 //       -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc src/cli.c tests/test_cli.c -o test_cli
 //   ./test_cli
 // Exit code is non-zero if any test fails.
