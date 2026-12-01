@@ -115,10 +115,12 @@ docs/results/   verification captures (logic analyzer, terminal output)
 ## Development workflow
 
 AI coding assistants (Claude Code, OpenCode) are used in this repository. The rules they
-follow are in [`AGENTS.md`](AGENTS.md): the UART driver and the first I2C transfers
-(`i2c_probe`, `i2c_read_regs`) were written by hand; later driver code may be written by
-the assistant, with the owner setting the requirements and reviewing every line
-([D-006](docs/DECISIONS.md)). Register-level changes are checked by read-only review agents
+follow are in [`AGENTS.md`](AGENTS.md). The UART driver and the first I2C transfers
+(`i2c_probe`, `i2c_read_regs`) were written by hand. Most of the MPU6050 driver and the
+IMU conversions were written by the assistant with the owner setting the requirements and
+reviewing every line ([D-006](docs/DECISIONS.md)). Since 2026-12-01 the owner writes the
+code again and the assistant points to the documentation and reviews
+([D-008](docs/DECISIONS.md)). Register-level changes are checked by read-only review agents
 against the reference manual and the silicon errata, and every change is verified on
 hardware.
 

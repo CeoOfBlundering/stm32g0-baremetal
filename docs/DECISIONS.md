@@ -5,6 +5,18 @@ Newest at the top. Keep each entry under ~10 lines.
 
 ---
 
+## D-008 — The owner writes the code again; the AI guides and reviews (replaces D-006)
+- **Date:** 2026-12-01
+- **Context:** Under D-006 the AI wrote most of the MPU6050 work. It was fast, but the
+  owner lost track of steps finished in one go and felt he was not doing the work.
+- **Options considered:** keep D-006 with slower, explained steps; owner writes everything
+  with no AI; owner writes, AI points to sources and reviews.
+- **Decision:** The owner writes code, headers and tests. The AI says what the next step
+  solves, which document and section to read and which questions to answer, then reviews
+  the result. It writes code only when asked for a specific change (AGENTS.md, Roles).
+- **Consequences:** Slower drivers, but every line is the owner's. Datasheet reading
+  becomes part of each step. Docs can still be updated by the AI.
+
 ## D-007 — IMU axes stay in the sensor frame; mounting correction deferred to the black box
 - **Date:** 2026-11-30
 - **Context:** The GY-521 sits chip-down on the breadboard (long header pins on the chip
@@ -20,6 +32,7 @@ Newest at the top. Keep each entry under ~10 lines.
   the mounting note in HARDWARE.md.
 
 ## D-006 — After the first I2C transfers: AI writes driver code, owner reviews
+- **Status:** superseded by D-008 (2026-12-01).
 - **Date:** 2026-11-25
 - **Context:** UART and I2C were written by hand to learn register-level work. Repeating
   that for every protocol is slow and trains typing more than design, which is the weaker

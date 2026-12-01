@@ -13,17 +13,22 @@ embedded systems from first principles. Read this file fully before doing anythi
   it is not documented.
 
 ## Roles: who writes what
-The owner must be able to explain every line in an interview. Follow these rules:
-- **Hand-written by the owner:** the UART driver, `i2c_probe` and `i2c_read_regs`. Review
-  them, point to the RM0444 section, explain bugs, suggest fixes as small diffs.
-- **Everything after that (rest of I2C, SPI, CAN, DMA, timers, ...):** you may write the
-  code. The owner sets the requirements (behaviour on errors, timeouts, limits) and reviews
-  against the transfer checklist: bus sequence, number of transfers, CR2 fields per
-  transfer, flag per byte, failure -> status, cleanup. The owner must be able to explain
-  every line. See D-006.
-- For every change you write that touches peripheral registers, explain in your reply
-  which registers/bits you used, why, and the RM0444 section. Keep that explanation out
-  of the code (see Comments).
+The owner must be able to explain every line in an interview, and learns by writing it.
+Follow these rules (D-008, replaces D-006):
+- **The owner writes the code.** Do not write or edit source files, headers or tests unless
+  the owner explicitly asks for that specific change ("write it", "fix it").
+- **Before code, guide:** say what problem the next small step solves, which document and
+  section to read (RM0444, DS12232, ES0418, a device datasheet or register map) and which
+  questions the owner has to answer. Do not give the answers or the code.
+- **After code, review:** most important issues first; say clearly which items are real
+  bugs and which are parts not written yet. Point to the line and the reason, do not
+  rewrite it.
+- Concept before code, one small step at a time. If the owner loses track, stop and recap.
+- Test cases are written together: the owner proposes the values, you check them.
+- You may update docs (DEVLOG, DECISIONS, README) and run builds and tests when asked.
+- When the owner does ask you to write a change that touches peripheral registers, explain
+  in your reply which registers/bits you used, why, and the RM0444 section. Keep that
+  explanation out of the code (see Comments).
 - If the owner asks "why" about any line, answer with the mechanism (registers, timing,
   bus behaviour), not just the fix.
 - Commit only when the owner explicitly asks; otherwise leave changes for the owner to review.
