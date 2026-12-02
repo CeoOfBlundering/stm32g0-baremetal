@@ -5,8 +5,10 @@
 #include "commands.h"
 
 #include <string.h>
+#include <stdbool.h>
 
 #include "i2c.h"
+#include "imu_conv.h"
 #include "mpu6050.h"
 #include "uart.h"
 
@@ -14,6 +16,8 @@
 
 #define I2C_ADDR_FIRST 0x08U  // 0x00-0x07 and 0x78-0x7F are reserved (I2C spec)
 #define I2C_ADDR_LAST  0x77U
+
+#define IMU_STATS_SAMPLES 200U
 
 static void print_stat(const char *name, uint32_t value);
 static void cmd_help(size_t argc, char *argv[]);
@@ -27,7 +31,7 @@ const struct cli_command cli_commands[] = {
     { "version", cmd_version, "firmware version" },
     { "uart",    cmd_uart,    "uart stats: RX drop and overrun counters" },
     { "i2c",     cmd_i2c,     "i2c scan: list responding 7-bit addresses" },
-    { "imu",     cmd_imu,     "imu init | read | accel | wake | sleep" },
+    { "imu",     cmd_imu,     "imu init | read | accel | wake | sleep | stats" },
 };
 
 const size_t cli_commands_count = sizeof(cli_commands) / sizeof(cli_commands[0]);
@@ -117,6 +121,9 @@ static const char *mpu6050_status_str(enum mpu6050_status st) {
     else if (st == MPU6050_VERIFY_FAILED) {
         s = "register write did not stick";
     }
+    else if (st == MPU6050_TIMEOUT) {
+        s = "timeout";
+    }
     else {
         s = "bad arg";
     }
@@ -147,6 +154,24 @@ static void print_xyz(const char *label, int32_t x, int32_t y, int32_t z, const 
     cli_print(unit);
 }
 
+static void print_axis_stats(const char *name, const struct imu_stats *s) {
+    int32_t mean = imu_stats_mean(s);
+    int32_t spread = imu_stats_spread(s);
+    int32_t mdps = imu_gyro_mdps_250((int16_t)mean);
+    cli_print(name);
+    cli_print(": mean=");
+    cli_print_i32(mean);
+    cli_print(" min=");
+    cli_print_i32(s->min);
+    cli_print(" max=");
+    cli_print_i32(s->max);
+    cli_print(" spread=");
+    cli_print_i32(spread);
+    cli_print(" (");
+    cli_print_i32(mdps);
+    cli_print(" mdps)\r\n");
+}
+
 // One sampling instant (14-byte burst). Temperature stays in hundredths of a degree
 // until a decimal print exists.
 static void imu_read(void) {
@@ -175,7 +200,7 @@ static void imu_init(void) {
 }
 
 static void imu_accel(void) {
-    struct mpu6050_mg a = {0};
+    struct mpu6050_accel_mg a = {0};
     enum mpu6050_status st = mpu6050_read_accel_mg(&a);
     if (st == MPU6050_OK) {
         print_mg("ax: ", a.ax);
@@ -184,6 +209,36 @@ static void imu_accel(void) {
     }
     else {
         print_result("accel", st);
+    }
+}
+
+static void imu_stats(void) {
+    enum mpu6050_status status = MPU6050_OK;
+    struct mpu6050_raw_gyro gyro = {0, 0, 0};
+    struct imu_stats gx_stats;
+    struct imu_stats gy_stats;
+    struct imu_stats gz_stats;
+    imu_stats_init(&gx_stats);
+    imu_stats_init(&gy_stats);
+    imu_stats_init(&gz_stats);
+    for (uint32_t i = 0U; (i < IMU_STATS_SAMPLES) && (status == MPU6050_OK); i++) {
+        status = mpu6050_wait_data_ready();
+        if (status == MPU6050_OK) {
+            status = mpu6050_read_gyro(&gyro);
+            if (status == MPU6050_OK) {
+                imu_stats_add(&gx_stats, gyro.gx);
+                imu_stats_add(&gy_stats, gyro.gy);
+                imu_stats_add(&gz_stats, gyro.gz);
+            }
+        }
+    }
+    if (status == MPU6050_OK) {
+        print_axis_stats("gx", &gx_stats);
+        print_axis_stats("gy", &gy_stats);
+        print_axis_stats("gz", &gz_stats);
+    }
+    else {
+        print_result("stats", status);
     }
 }
 
@@ -203,7 +258,10 @@ static void cmd_imu(size_t argc, char *argv[]) {
     else if ((argc == 2U) && (strcmp(argv[1], "sleep") == 0)) {
         print_result("sleep", mpu6050_sleep());
     }
+    else if ((argc == 2U) && (strcmp(argv[1], "stats") == 0)) {
+        imu_stats();
+    }
     else {
-        cli_print("usage: imu init | read | accel | wake | sleep\r\n");
+        cli_print("usage: imu init | read | accel | wake | sleep | stats\r\n");
     }
 }

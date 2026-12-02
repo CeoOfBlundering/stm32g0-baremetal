@@ -16,15 +16,35 @@
 #define REG_CONFIG          0x1AU
 #define REG_GYRO_CONFIG     0x1BU
 #define REG_ACCEL_CONFIG    0x1CU
+#define REG_INT_PIN_CFG     0x37U
+#define REG_INT_ENABLE      0x38U
+#define REG_INT_STATUS      0x3AU
 #define REG_ACCEL_XOUT_H    0x3BU  // X, Y, Z: 6 bytes, high byte first
 #define REG_TEMP_OUT_H      0x41U  // 2 bytes, high byte first
 #define REG_GYRO_XOUT_H     0x43U  // X, Y, Z: 6 bytes, high byte first
 #define REG_PWR_MGMT_1      0x6BU
 #define REG_WHO_AM_I        0x75U
 
-#define PWR_DEVICE_RESET    0x80U  // clears itself when the reset is done
-#define PWR_SLEEP           0x40U
-#define PWR_CLKSEL_PLL_XG   0x01U  // PLL on the X gyro; recommended over the internal 8 MHz
+// Bit fields: _Pos = bit number as in the register map (rev 4.0), mask or value derived.
+// INT_PIN_CFG (reg 55, 0x37), section 4.15
+#define INT_RD_CLEAR_Pos    4U                         // When this bit is equal to 0, interrupt status bits
+#define INT_RD_CLEAR_STATUS_ONLY    (0U << INT_RD_CLEAR_Pos)    // are cleared only by reading INT_STATUS (Register 58)
+
+// INT_ENABLE (reg 56, 0x38), section 4.16
+#define DATA_RDY_EN_Pos     0U                     // When set to 1, this bit enables the Data Ready interrupt, which occurs each
+#define DATA_RDY_EN        (1U << DATA_RDY_EN_Pos) // time a write operation to all of the sensor registers has been completed
+
+// INT_STATUS (reg 58, 0x3A), section 4.17
+#define DATA_RDY_INT_Pos    0U                      // This bit automatically sets to 1 when a Data Ready interrupt is generated.
+#define DATA_RDY_INT       (1U << DATA_RDY_INT_Pos) // The bit clears to 0 after the register has been read.
+
+// PWR_MGMT_1 (reg 107, 0x6B), section 4.30
+#define PWR_DEVICE_RESET_Pos 7U
+#define PWR_DEVICE_RESET    (1U << PWR_DEVICE_RESET_Pos)  // clears itself when the reset is done
+#define PWR_SLEEP_Pos       6U
+#define PWR_SLEEP           (1U << PWR_SLEEP_Pos)  // also the reset value of the register
+#define PWR_CLKSEL_Pos      0U                     // CLKSEL[2:0]
+#define PWR_CLKSEL_PLL_XG   (1U << PWR_CLKSEL_Pos)  // CLKSEL = 1: PLL on the X gyro, recommended over the internal 8 MHz
 
 #define ID_GENUINE          0x68U
 #define ID_KNOWN_A          0x70U  // MPU-6500 ID, also seen on GY-521 boards
@@ -32,9 +52,15 @@
 #define ID_KNOWN_C          0x98U  // seen on GY-521 boards
 
 #define SMPLRT_DIV_100HZ    9U     // 1 kHz / (1 + 9) with the low-pass filter on
-#define DLPF_44HZ           3U     // accel 44 Hz / gyro 42 Hz bandwidth, ~4.9 ms delay
-#define GYRO_FS_250DPS      0x00U  // FS_SEL = 0: 131 LSB per deg/s; see decode_gyro
-#define ACCEL_FS_2G         0x00U  // AFS_SEL = 0: 16384 LSB per g; see decode_accel
+// CONFIG (reg 26, 0x1A): DLPF_CFG[2:0]
+#define CONFIG_DLPF_CFG_Pos 0U
+#define DLPF_44HZ           (3U << CONFIG_DLPF_CFG_Pos)  // accel 44 Hz / gyro 42 Hz bandwidth, ~4.9 ms delay
+// GYRO_CONFIG (reg 27, 0x1B): FS_SEL[1:0] at bits 4:3
+#define GYRO_FS_SEL_Pos     3U
+#define GYRO_FS_250DPS      (0U << GYRO_FS_SEL_Pos)  // FS_SEL = 0: 131 LSB per deg/s; see decode_gyro
+// ACCEL_CONFIG (reg 28, 0x1C): AFS_SEL[1:0] at bits 4:3
+#define ACCEL_AFS_SEL_Pos   3U
+#define ACCEL_FS_2G         (0U << ACCEL_AFS_SEL_Pos)  // AFS_SEL = 0: 16384 LSB per g; see decode_accel
 
 #define ACCEL_BYTES         6U
 #define GYRO_BYTES          6U
@@ -44,6 +70,8 @@
 #define SAMPLE_GYRO_OFFSET  8U
 #define RESET_POLLS         1000U  // one register read each, ~0.3 ms at 100 kHz
 #define VERIFY_TRIES        300U   // write + read back, ~0.7 ms each: ~200 ms at most
+#define DATA_READY_POLLS    150U   // Max number of polls before timeout, ~0.35 ms per poll at 100 kHz → ~52 ms (>5× the 10 ms sample period)
+#define INT_STATUS_BYTES    1U
 
 static uint32_t verify_retries = 0U;
 
@@ -134,6 +162,12 @@ static enum mpu6050_status configure(void) {
     if (status == MPU6050_OK) {
         status = write_verify(REG_ACCEL_CONFIG, ACCEL_FS_2G);
     }
+    if (status == MPU6050_OK) {
+        status = write_verify(REG_INT_PIN_CFG, INT_RD_CLEAR_STATUS_ONLY);
+    }
+    if (status == MPU6050_OK) {
+        status = write_verify(REG_INT_ENABLE, DATA_RDY_EN);
+    }
     return status;
 }
 
@@ -176,14 +210,14 @@ enum mpu6050_status mpu6050_sleep(void) {
 }
 
 // b points at 6 bytes: X, Y, Z, high byte first. The conversion must match ACCEL_FS_2G.
-static void decode_accel(const uint8_t *b, struct mpu6050_mg *a) {
+static void decode_accel(const uint8_t *b, struct mpu6050_accel_mg *a) {
     a->ax = imu_accel_mg_2g(imu_be16(b[0], b[1]));
     a->ay = imu_accel_mg_2g(imu_be16(b[2], b[3]));
     a->az = imu_accel_mg_2g(imu_be16(b[4], b[5]));
 }
 
 // b points at 6 bytes: X, Y, Z, high byte first. The conversion must match GYRO_FS_250DPS.
-static void decode_gyro(const uint8_t *b, struct mpu6050_mdps *g) {
+static void decode_gyro(const uint8_t *b, struct mpu6050_gyro_mdps *g) {
     g->gx = imu_gyro_mdps_250(imu_be16(b[0], b[1]));
     g->gy = imu_gyro_mdps_250(imu_be16(b[2], b[3]));
     g->gz = imu_gyro_mdps_250(imu_be16(b[4], b[5]));
@@ -207,7 +241,7 @@ enum mpu6050_status mpu6050_read_sample(struct mpu6050_sample *out) {
     return status;
 }
 
-enum mpu6050_status mpu6050_read_accel_mg(struct mpu6050_mg *out) {
+enum mpu6050_status mpu6050_read_accel_mg(struct mpu6050_accel_mg *out) {
     enum mpu6050_status status = MPU6050_BAD_ARG;
     if (out != NULL) {
         uint8_t raw[ACCEL_BYTES] = {0U};
@@ -219,7 +253,7 @@ enum mpu6050_status mpu6050_read_accel_mg(struct mpu6050_mg *out) {
     return status;
 }
 
-enum mpu6050_status mpu6050_read_gyro_mdps(struct mpu6050_mdps *out) {
+enum mpu6050_status mpu6050_read_gyro_mdps(struct mpu6050_gyro_mdps *out) {
     enum mpu6050_status status = MPU6050_BAD_ARG;
     if (out != NULL) {
         uint8_t raw[GYRO_BYTES] = {0U};
@@ -247,7 +281,7 @@ uint32_t mpu6050_verify_retries(void) {
     return verify_retries;
 }
 
-enum mpu6050_status mpu6050_read_accel(struct mpu6050_raw *out) {
+enum mpu6050_status mpu6050_read_accel(struct mpu6050_raw_accel *out) {
     enum mpu6050_status status = MPU6050_BAD_ARG;
     if (out != NULL) {
         uint8_t raw[ACCEL_BYTES] = {0U};
@@ -257,6 +291,43 @@ enum mpu6050_status mpu6050_read_accel(struct mpu6050_raw *out) {
             out->ay = imu_be16(raw[2], raw[3]);
             out->az = imu_be16(raw[4], raw[5]);
         }
+    }
+    return status;
+}
+
+enum mpu6050_status mpu6050_read_gyro(struct mpu6050_raw_gyro *out) {
+    enum mpu6050_status status = MPU6050_BAD_ARG;
+    if (out != NULL) {
+        uint8_t raw[GYRO_BYTES] = {0U};
+        status = from_i2c(i2c_read_regs(MPU6050_ADDR, REG_GYRO_XOUT_H, raw, GYRO_BYTES));
+        if (status == MPU6050_OK) {
+            out->gx = imu_be16(raw[0], raw[1]);
+            out->gy = imu_be16(raw[2], raw[3]);
+            out->gz = imu_be16(raw[4], raw[5]);
+        }
+    }
+    return status;
+}
+
+enum mpu6050_status mpu6050_wait_data_ready(void) {
+    enum mpu6050_status status = MPU6050_TIMEOUT;
+    enum i2c_status st = I2C_OK;
+    bool ready = false;
+    for (uint32_t i = 0U; (i < DATA_READY_POLLS) && (!ready) && (st == I2C_OK); i++) {
+        uint8_t raw[INT_STATUS_BYTES] = {0U};
+        st = i2c_read_regs(MPU6050_ADDR, REG_INT_STATUS, raw, INT_STATUS_BYTES);
+        if ((st == I2C_OK) && ((raw[0] & DATA_RDY_INT) != 0U)) {
+            ready = true;
+        }
+    }
+    if (ready) {
+        status = MPU6050_OK;
+    }
+    else if (st != I2C_OK) {
+        status = MPU6050_BUS_ERROR;
+    }
+    else {
+        status = MPU6050_TIMEOUT;
     }
     return status;
 }

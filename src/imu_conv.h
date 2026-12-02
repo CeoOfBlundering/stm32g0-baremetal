@@ -9,8 +9,16 @@
 
 #include <stdint.h>
 
+#define IMU_STATS_MAX_SAMPLES 65535U
 #define IMU_ACCEL_2G_COUNTS_PER_G 16384  // MPU6050 AFS_SEL = 0 (+-2 g)
 #define IMU_GYRO_250_COUNTS_PER_DPS 131  // MPU6050 FS_SEL = 0 (+-250 deg/s)
+
+struct imu_stats {
+    int16_t min;
+    int16_t max;
+    int32_t sum;
+    uint32_t count;
+};
 
 // Two bytes, high byte first, two's complement -> signed 16-bit value.
 int16_t imu_be16(uint8_t hi, uint8_t lo);
@@ -27,5 +35,13 @@ int32_t imu_gyro_mdps_250(int16_t raw);
 int32_t imu_temp_cdeg_6050(int16_t raw);
 // MPU-6500 family: C = raw / 333.87 + 21 (room-temperature offset taken as 0).
 int32_t imu_temp_cdeg_6500(int16_t raw);
+
+void imu_stats_init(struct imu_stats *s);
+
+void imu_stats_add(struct imu_stats *s, int16_t sample);
+
+int32_t imu_stats_mean(const struct imu_stats *s);
+
+int32_t imu_stats_spread(const struct imu_stats *s);
 
 #endif //STM32_BAREMETAL_IMU_CONV_H

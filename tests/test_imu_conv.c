@@ -7,6 +7,7 @@
 //   ./test_imu_conv
 // Exit code is non-zero if any test fails.
 
+#include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
 
@@ -46,6 +47,27 @@ static void check_conv(const char *kind, const char *name, int32_t got, int32_t 
     }
     else {
         printf("%-6s %-27s FAIL (got %ld, expected %ld)\n", kind, name, (long)got, (long)expected);
+        failures++;
+    }
+}
+
+static void check_stats(const char *name, const int16_t *samples, size_t n,
+                        int32_t exp_mean, int16_t exp_min, int16_t exp_max, int32_t exp_spread) {
+    struct imu_stats s;
+    imu_stats_init(&s);
+    for (size_t i = 0U; i < n; i++) {
+        imu_stats_add(&s, samples[i]);
+    }
+    int32_t mean = imu_stats_mean(&s);
+    int32_t spread = imu_stats_spread(&s);
+    tests++;
+    if ((s.count == (uint32_t)n) && (mean == exp_mean) &&
+        (s.min == exp_min) && (s.max == exp_max) && (spread == exp_spread)) {
+        printf("stats: %-27s PASS\n", name);
+    }
+    else {
+        printf("stats: %-27s FAIL (count=%lu mean=%ld min=%d max=%d spread=%ld)\n",
+               name, (unsigned long)s.count, (long)mean, s.min, s.max, (long)spread);
         failures++;
     }
 }
@@ -96,6 +118,35 @@ int main(void) {
     check_conv("t6500:", "bench raw 1584",    imu_temp_cdeg_6500(1584), 2574);
     check_conv("t6500:", "largest positive",  imu_temp_cdeg_6500(32767), 11914);
     check_conv("t6500:", "smallest",          imu_temp_cdeg_6500(-32768), -7715);
+
+    // Streaming axis stats: mean (rounded), min, max, spread
+    check_stats("empty (0 samples)", NULL, 0U, 0, 0, 0, 0);
+
+    const int16_t s_single[] = { -50 };
+    check_stats("single negative", s_single, 1U, -50, -50, -50, 0);
+
+    const int16_t s_all_neg[] = { -16380, -16384, -16388 };
+    check_stats("all negative (Z accel)", s_all_neg, 3U, -16384, -16388, -16380, 8);
+
+    const int16_t s_pos_half[] = { 1, 2 };
+    check_stats("positive .5 rounds away", s_pos_half, 2U, 2, 1, 2, 1);
+
+    const int16_t s_neg_half[] = { -1, -2 };
+    check_stats("negative -0.5 rounds away", s_neg_half, 2U, -2, -2, -1, 1);
+
+    const int16_t s_full_scale[] = { -32768, 32767 };
+    check_stats("full-scale spread", s_full_scale, 2U, -1, -32768, 32767, 65535);
+
+    int16_t s_batch[200];
+    for (size_t i = 0U; i < 200U; i++) {
+        s_batch[i] = ((i % 2U) == 0U) ? (int16_t)-255 : (int16_t)-245;
+    }
+    check_stats("200-sample batch", s_batch, 200U, -250, -255, -245, 10);
+
+    imu_stats_init(NULL);
+    imu_stats_add(NULL, 42);
+    check_conv("stats:", "NULL mean = 0",   imu_stats_mean(NULL), 0);
+    check_conv("stats:", "NULL spread = 0", imu_stats_spread(NULL), 0);
 
     printf("\n%s (%d tests, %d failing)\n", (failures == 0) ? "ALL PASS" : "FAILURES", tests, failures);
     return (failures == 0) ? 0 : 1;
