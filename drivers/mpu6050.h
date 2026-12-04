@@ -44,6 +44,12 @@ struct mpu6050_gyro_mdps {
     int32_t gz;
 };
 
+struct mpu6050_raw_sample {
+    struct mpu6050_raw_accel accel_raw;
+    int16_t temp_raw;
+    struct mpu6050_raw_gyro gyro_raw;
+};
+
 // One sampling instant: accelerometer, gyroscope and die temperature.
 struct mpu6050_sample {
     struct mpu6050_accel_mg accel;
@@ -59,14 +65,20 @@ enum mpu6050_status mpu6050_sleep(void);
 
 // Standard read: one 14-byte burst, so all values come from the same sampling instant
 // (register map rev 4.0, section 4.18).
+enum mpu6050_status mpu6050_read_raw_sample(struct mpu6050_raw_sample *out);
 enum mpu6050_status mpu6050_read_sample(struct mpu6050_sample *out);
 
-// Single reads. Called one after another they may come from different samples.
-enum mpu6050_status mpu6050_read_accel(struct mpu6050_raw_accel *out);
+// Single reads. Called one after another, they may come from different samples.
+enum mpu6050_status mpu6050_read_raw_accel(struct mpu6050_raw_accel *out);
 enum mpu6050_status mpu6050_read_accel_mg(struct mpu6050_accel_mg *out);
-enum mpu6050_status mpu6050_read_gyro(struct mpu6050_raw_gyro *out);
+enum mpu6050_status mpu6050_read_raw_gyro(struct mpu6050_raw_gyro *out);
 enum mpu6050_status mpu6050_read_gyro_mdps(struct mpu6050_gyro_mdps *out);
 enum mpu6050_status mpu6050_read_temp_cdeg(int32_t *out);
+
+// Gyro zero-rate bias in raw counts; subtracted before scaling in read_sample/read_gyro_mdps
+// and reset to zero on mpu6050_init. Raw reads remain unbiased.
+enum mpu6050_status mpu6050_set_gyro_bias(const struct mpu6050_raw_gyro *bias);
+enum mpu6050_status mpu6050_get_gyro_bias(struct mpu6050_raw_gyro *out);
 
 // Extra write attempts the last verified writes needed (diagnostics).
 uint32_t mpu6050_verify_retries(void);

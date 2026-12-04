@@ -4,8 +4,9 @@
 
 #include "commands.h"
 
-#include <string.h>
 #include <stdbool.h>
+#include <stdint.h>
+#include <string.h>
 
 #include "i2c.h"
 #include "imu_conv.h"
@@ -19,6 +20,9 @@
 
 #define IMU_STATS_SAMPLES 200U
 
+#define IMU_CALIB_SETTLE_SAMPLES 30U // ~300 ms at 100 Hz so Enter-key desk vibration dies out
+#define IMU_CALIB_SAMPLES 200U // 2 s at 100 Hz
+
 static void print_stat(const char *name, uint32_t value);
 static void cmd_help(size_t argc, char *argv[]);
 static void cmd_version(size_t argc, char *argv[]);
@@ -31,7 +35,7 @@ const struct cli_command cli_commands[] = {
     { "version", cmd_version, "firmware version" },
     { "uart",    cmd_uart,    "uart stats: RX drop and overrun counters" },
     { "i2c",     cmd_i2c,     "i2c scan: list responding 7-bit addresses" },
-    { "imu",     cmd_imu,     "imu init | read | accel | wake | sleep | stats" },
+    { "imu",     cmd_imu,     "imu init | read | accel | wake | sleep | stats | calib" },
 };
 
 const size_t cli_commands_count = sizeof(cli_commands) / sizeof(cli_commands[0]);
@@ -130,6 +134,29 @@ static const char *mpu6050_status_str(enum mpu6050_status st) {
     return s;
 }
 
+static const char *calib_status_str(enum imu_calib_status st) {
+    const char *s;
+    if (st == IMU_CALIB_OK) {
+        s = "ok";
+    }
+    else if (st == IMU_CALIB_GYRO_MOVING) {
+        s = "gyro moving, spread too big";
+    }
+    else if (st == IMU_CALIB_GYRO_OUT_OF_RANGE) {
+        s = "gyro mean out of range";
+    }
+    else if (st == IMU_CALIB_ACCEL_MOVING) {
+        s = "accel moving, spread too big";
+    }
+    else if (st == IMU_CALIB_ACCEL_NOT_1G) {
+        s = "accel g is not 1";
+    }
+    else {
+        s = "bad arg";
+    }
+    return s;
+}
+
 static void print_result(const char *what, enum mpu6050_status st) {
     cli_print(what);
     cli_print(": ");
@@ -157,7 +184,7 @@ static void print_xyz(const char *label, int32_t x, int32_t y, int32_t z, const 
 static void print_axis_stats(const char *name, const struct imu_stats *s) {
     int32_t mean = imu_stats_mean(s);
     int32_t spread = imu_stats_spread(s);
-    int32_t mdps = imu_gyro_mdps_250((int16_t)mean);
+    int32_t mdps = imu_gyro_mdps_250(mean);
     cli_print(name);
     cli_print(": mean=");
     cli_print_i32(mean);
@@ -224,7 +251,7 @@ static void imu_stats(void) {
     for (uint32_t i = 0U; (i < IMU_STATS_SAMPLES) && (status == MPU6050_OK); i++) {
         status = mpu6050_wait_data_ready();
         if (status == MPU6050_OK) {
-            status = mpu6050_read_gyro(&gyro);
+            status = mpu6050_read_raw_gyro(&gyro);
             if (status == MPU6050_OK) {
                 imu_stats_add(&gx_stats, gyro.gx);
                 imu_stats_add(&gy_stats, gyro.gy);
@@ -239,6 +266,60 @@ static void imu_stats(void) {
     }
     else {
         print_result("stats", status);
+    }
+}
+
+static void imu_calib(void) {
+    enum mpu6050_status mpu_status = MPU6050_OK;
+    struct imu_stats gyro[3];
+    struct imu_stats accel[3];
+    for (uint32_t i = 0U; i < 3U; i++) {
+        imu_stats_init(&gyro[i]);
+        imu_stats_init(&accel[i]);
+    }
+    for (uint32_t i = 0U; (i < IMU_CALIB_SETTLE_SAMPLES) && (mpu_status == MPU6050_OK); i++) {
+        mpu_status = mpu6050_wait_data_ready();
+    }
+    for (uint32_t i = 0U; (i < IMU_CALIB_SAMPLES) && (mpu_status == MPU6050_OK); i++) {
+        mpu_status = mpu6050_wait_data_ready();
+        if (mpu_status == MPU6050_OK) {
+            struct mpu6050_raw_sample raw = {0};
+            mpu_status = mpu6050_read_raw_sample(&raw);
+            if (mpu_status == MPU6050_OK) {
+                imu_stats_add(&gyro[0], raw.gyro_raw.gx);
+                imu_stats_add(&gyro[1], raw.gyro_raw.gy);
+                imu_stats_add(&gyro[2], raw.gyro_raw.gz);
+                imu_stats_add(&accel[0], raw.accel_raw.ax);
+                imu_stats_add(&accel[1], raw.accel_raw.ay);
+                imu_stats_add(&accel[2], raw.accel_raw.az);
+            }
+        }
+    }
+    if (mpu_status != MPU6050_OK) {
+        print_result("calib", mpu_status);
+    }
+    else {
+        enum imu_calib_status cal_status = imu_calib_check(gyro, accel);
+        if (cal_status == IMU_CALIB_OK) {
+            struct mpu6050_raw_gyro bias = {
+                (int16_t)imu_stats_mean(&gyro[0]),
+                (int16_t)imu_stats_mean(&gyro[1]),
+                (int16_t)imu_stats_mean(&gyro[2])
+            };
+            (void)mpu6050_set_gyro_bias(&bias);
+            cli_print("calib: ok\r\n");
+            print_xyz("bias raw:  ", bias.gx, bias.gy, bias.gz, " counts\r\n");
+            print_xyz("bias mdps: ",
+                      imu_gyro_mdps_250(bias.gx),
+                      imu_gyro_mdps_250(bias.gy),
+                      imu_gyro_mdps_250(bias.gz),
+                      " mdps\r\n");
+        }
+        else {
+            cli_print("calib: rejected (");
+            cli_print(calib_status_str(cal_status));
+            cli_print(")\r\n");
+        }
     }
 }
 
@@ -261,7 +342,10 @@ static void cmd_imu(size_t argc, char *argv[]) {
     else if ((argc == 2U) && (strcmp(argv[1], "stats") == 0)) {
         imu_stats();
     }
+    else if ((argc == 2U) && (strcmp(argv[1], "calib") == 0)) {
+        imu_calib();
+    }
     else {
-        cli_print("usage: imu init | read | accel | wake | sleep | stats\r\n");
+        cli_print("usage: imu init | read | accel | wake | sleep | stats | calib\r\n");
     }
 }

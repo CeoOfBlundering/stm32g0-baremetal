@@ -57,10 +57,10 @@
 #define DLPF_44HZ           (3U << CONFIG_DLPF_CFG_Pos)  // accel 44 Hz / gyro 42 Hz bandwidth, ~4.9 ms delay
 // GYRO_CONFIG (reg 27, 0x1B): FS_SEL[1:0] at bits 4:3
 #define GYRO_FS_SEL_Pos     3U
-#define GYRO_FS_250DPS      (0U << GYRO_FS_SEL_Pos)  // FS_SEL = 0: 131 LSB per deg/s; see decode_gyro
+#define GYRO_FS_250DPS      (0U << GYRO_FS_SEL_Pos)  // FS_SEL = 0: 131 LSB per deg/s; see convert_gyro
 // ACCEL_CONFIG (reg 28, 0x1C): AFS_SEL[1:0] at bits 4:3
 #define ACCEL_AFS_SEL_Pos   3U
-#define ACCEL_FS_2G         (0U << ACCEL_AFS_SEL_Pos)  // AFS_SEL = 0: 16384 LSB per g; see decode_accel
+#define ACCEL_FS_2G         (0U << ACCEL_AFS_SEL_Pos)  // AFS_SEL = 0: 16384 LSB per g; see convert_accel
 
 #define ACCEL_BYTES         6U
 #define GYRO_BYTES          6U
@@ -72,6 +72,8 @@
 #define VERIFY_TRIES        300U   // write + read back, ~0.7 ms each: ~200 ms at most
 #define DATA_READY_POLLS    150U   // Max number of polls before timeout, ~0.35 ms per poll at 100 kHz → ~52 ms (>5× the 10 ms sample period)
 #define INT_STATUS_BYTES    1U
+
+static struct mpu6050_raw_gyro gyro_bias = {0, 0, 0};
 
 static uint32_t verify_retries = 0U;
 
@@ -191,6 +193,10 @@ enum mpu6050_status mpu6050_init(uint8_t *who_am_i) {
                 status = configure();
             }
             if (status == MPU6050_OK) {
+                struct mpu6050_raw_gyro bias = {0, 0, 0};
+                status = mpu6050_set_gyro_bias(&bias);
+            }
+            if (status == MPU6050_OK) {
                 status = id_status;  // report a clone only once everything else worked
             }
         }
@@ -209,33 +215,59 @@ enum mpu6050_status mpu6050_sleep(void) {
     return write_verify(REG_PWR_MGMT_1, PWR_SLEEP | PWR_CLKSEL_PLL_XG);
 }
 
-// b points at 6 bytes: X, Y, Z, high byte first. The conversion must match ACCEL_FS_2G.
-static void decode_accel(const uint8_t *b, struct mpu6050_accel_mg *a) {
-    a->ax = imu_accel_mg_2g(imu_be16(b[0], b[1]));
-    a->ay = imu_accel_mg_2g(imu_be16(b[2], b[3]));
-    a->az = imu_accel_mg_2g(imu_be16(b[4], b[5]));
+static void decode_raw_accel(const uint8_t *b, struct mpu6050_raw_accel *a) {
+    a->ax = imu_be16(b[0], b[1]);
+    a->ay = imu_be16(b[2], b[3]);
+    a->az = imu_be16(b[4], b[5]);
 }
 
-// b points at 6 bytes: X, Y, Z, high byte first. The conversion must match GYRO_FS_250DPS.
-static void decode_gyro(const uint8_t *b, struct mpu6050_gyro_mdps *g) {
-    g->gx = imu_gyro_mdps_250(imu_be16(b[0], b[1]));
-    g->gy = imu_gyro_mdps_250(imu_be16(b[2], b[3]));
-    g->gz = imu_gyro_mdps_250(imu_be16(b[4], b[5]));
+static void decode_raw_gyro(const uint8_t *b, struct mpu6050_raw_gyro *g) {
+    g->gx = imu_be16(b[0], b[1]);
+    g->gy = imu_be16(b[2], b[3]);
+    g->gz = imu_be16(b[4], b[5]);
 }
 
-static int32_t decode_temp(const uint8_t *b) {
-    return temp_cdeg(imu_be16(b[0], b[1]));
+static int16_t decode_raw_temp(const uint8_t *b) {
+    return imu_be16(b[0], b[1]);
 }
 
-enum mpu6050_status mpu6050_read_sample(struct mpu6050_sample *out) {
+// The conversion must match ACCEL_FS_2G.
+static void convert_accel(const struct mpu6050_raw_accel *raw, struct mpu6050_accel_mg *out) {
+    out->ax = imu_accel_mg_2g(raw->ax);
+    out->ay = imu_accel_mg_2g(raw->ay);
+    out->az = imu_accel_mg_2g(raw->az);
+}
+
+// The conversion must match GYRO_FS_250DPS.
+static void convert_gyro(const struct mpu6050_raw_gyro *raw, struct mpu6050_gyro_mdps *out) {
+    out->gx = imu_gyro_mdps_250((int32_t)raw->gx - (int32_t)gyro_bias.gx);
+    out->gy = imu_gyro_mdps_250((int32_t)raw->gy - (int32_t)gyro_bias.gy);
+    out->gz = imu_gyro_mdps_250((int32_t)raw->gz - (int32_t)gyro_bias.gz);
+}
+
+enum mpu6050_status mpu6050_read_raw_sample(struct mpu6050_raw_sample *out) {
     enum mpu6050_status status = MPU6050_BAD_ARG;
     if (out != NULL) {
         uint8_t raw[SAMPLE_BYTES] = {0U};
         status = from_i2c(i2c_read_regs(MPU6050_ADDR, REG_ACCEL_XOUT_H, raw, SAMPLE_BYTES));
         if (status == MPU6050_OK) {
-            decode_accel(&raw[0], &out->accel);
-            out->temp_cdeg = decode_temp(&raw[SAMPLE_TEMP_OFFSET]);
-            decode_gyro(&raw[SAMPLE_GYRO_OFFSET], &out->gyro);
+            decode_raw_accel(&raw[0], &out->accel_raw);
+            out->temp_raw = decode_raw_temp(&raw[SAMPLE_TEMP_OFFSET]);
+            decode_raw_gyro(&raw[SAMPLE_GYRO_OFFSET], &out->gyro_raw);
+        }
+    }
+    return status;
+}
+
+enum mpu6050_status mpu6050_read_sample(struct mpu6050_sample *out) {
+    enum mpu6050_status status = MPU6050_BAD_ARG;
+    if (out != NULL) {
+        struct mpu6050_raw_sample raw = {0};
+        status = mpu6050_read_raw_sample(&raw);
+        if (status == MPU6050_OK) {
+            convert_accel(&raw.accel_raw, &out->accel);
+            out->temp_cdeg = temp_cdeg(raw.temp_raw);
+            convert_gyro(&raw.gyro_raw, &out->gyro);
         }
     }
     return status;
@@ -244,10 +276,10 @@ enum mpu6050_status mpu6050_read_sample(struct mpu6050_sample *out) {
 enum mpu6050_status mpu6050_read_accel_mg(struct mpu6050_accel_mg *out) {
     enum mpu6050_status status = MPU6050_BAD_ARG;
     if (out != NULL) {
-        uint8_t raw[ACCEL_BYTES] = {0U};
-        status = from_i2c(i2c_read_regs(MPU6050_ADDR, REG_ACCEL_XOUT_H, raw, ACCEL_BYTES));
+        struct mpu6050_raw_accel raw = {0};
+        status = mpu6050_read_raw_accel(&raw);
         if (status == MPU6050_OK) {
-            decode_accel(raw, out);
+            convert_accel(&raw, out);
         }
     }
     return status;
@@ -256,10 +288,10 @@ enum mpu6050_status mpu6050_read_accel_mg(struct mpu6050_accel_mg *out) {
 enum mpu6050_status mpu6050_read_gyro_mdps(struct mpu6050_gyro_mdps *out) {
     enum mpu6050_status status = MPU6050_BAD_ARG;
     if (out != NULL) {
-        uint8_t raw[GYRO_BYTES] = {0U};
-        status = from_i2c(i2c_read_regs(MPU6050_ADDR, REG_GYRO_XOUT_H, raw, GYRO_BYTES));
+        struct mpu6050_raw_gyro raw = {0};
+        status = mpu6050_read_raw_gyro(&raw);
         if (status == MPU6050_OK) {
-            decode_gyro(raw, out);
+            convert_gyro(&raw, out);
         }
     }
     return status;
@@ -271,7 +303,7 @@ enum mpu6050_status mpu6050_read_temp_cdeg(int32_t *out) {
         uint8_t raw[TEMP_BYTES] = {0U};
         status = from_i2c(i2c_read_regs(MPU6050_ADDR, REG_TEMP_OUT_H, raw, TEMP_BYTES));
         if (status == MPU6050_OK) {
-            *out = decode_temp(raw);
+            *out = temp_cdeg(decode_raw_temp(raw));
         }
     }
     return status;
@@ -281,30 +313,44 @@ uint32_t mpu6050_verify_retries(void) {
     return verify_retries;
 }
 
-enum mpu6050_status mpu6050_read_accel(struct mpu6050_raw_accel *out) {
+enum mpu6050_status mpu6050_read_raw_accel(struct mpu6050_raw_accel *out) {
     enum mpu6050_status status = MPU6050_BAD_ARG;
     if (out != NULL) {
         uint8_t raw[ACCEL_BYTES] = {0U};
         status = from_i2c(i2c_read_regs(MPU6050_ADDR, REG_ACCEL_XOUT_H, raw, ACCEL_BYTES));
         if (status == MPU6050_OK) {
-            out->ax = imu_be16(raw[0], raw[1]);
-            out->ay = imu_be16(raw[2], raw[3]);
-            out->az = imu_be16(raw[4], raw[5]);
+            decode_raw_accel(raw, out);
         }
     }
     return status;
 }
 
-enum mpu6050_status mpu6050_read_gyro(struct mpu6050_raw_gyro *out) {
+enum mpu6050_status mpu6050_read_raw_gyro(struct mpu6050_raw_gyro *out) {
     enum mpu6050_status status = MPU6050_BAD_ARG;
     if (out != NULL) {
         uint8_t raw[GYRO_BYTES] = {0U};
         status = from_i2c(i2c_read_regs(MPU6050_ADDR, REG_GYRO_XOUT_H, raw, GYRO_BYTES));
         if (status == MPU6050_OK) {
-            out->gx = imu_be16(raw[0], raw[1]);
-            out->gy = imu_be16(raw[2], raw[3]);
-            out->gz = imu_be16(raw[4], raw[5]);
+            decode_raw_gyro(raw, out);
         }
+    }
+    return status;
+}
+
+enum mpu6050_status mpu6050_set_gyro_bias(const struct mpu6050_raw_gyro *bias) {
+    enum mpu6050_status status = MPU6050_BAD_ARG;
+    if (bias != NULL) {
+        status = MPU6050_OK;
+        gyro_bias = *bias;
+    }
+    return status;
+}
+
+enum mpu6050_status mpu6050_get_gyro_bias(struct mpu6050_raw_gyro *out) {
+    enum mpu6050_status status = MPU6050_BAD_ARG;
+    if (out != NULL) {
+        status = MPU6050_OK;
+        *out = gyro_bias;
     }
     return status;
 }

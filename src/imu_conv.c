@@ -3,6 +3,7 @@
 //
 
 #include "imu_conv.h"
+
 #include <stddef.h>
 
 // Converting a uint16_t above 32767 to int16_t is implementation-defined before C23;
@@ -22,9 +23,9 @@ int32_t imu_accel_mg_2g(int16_t raw) {
     return div_round((int32_t)raw * 1000, IMU_ACCEL_2G_COUNTS_PER_G);
 }
 
-// |raw| * 1000 <= 32 768 000, well inside int32_t.
-int32_t imu_gyro_mdps_250(int16_t raw) {
-    return div_round((int32_t)raw * 1000, IMU_GYRO_250_COUNTS_PER_DPS);
+// Accepts raw - bias (|raw| <= 65 535); |raw| * 1000 <= 65 535 000, well inside int32_t.
+int32_t imu_gyro_mdps_250(int32_t raw) {
+    return div_round(raw * 1000, IMU_GYRO_250_COUNTS_PER_DPS);
 }
 
 // 36.53 C is exactly 3653 hundredths, so the offset is added after rounding.
@@ -79,4 +80,40 @@ int32_t imu_stats_spread(const struct imu_stats *s) {
         result = (int32_t)s->max - (int32_t)s->min;
     }
     return result;
+}
+
+enum imu_calib_status imu_calib_check(const struct imu_stats gyro[3],
+                                      const struct imu_stats accel[3]) {
+    enum imu_calib_status status = IMU_CALIB_OK;
+    if ((gyro != NULL) && (accel != NULL)) {
+        int64_t accel_mag_sq = 0;
+        for (uint8_t i = 0U; (i < 3U) && (status == IMU_CALIB_OK); i++) {
+            int32_t g_mean = imu_stats_mean(&gyro[i]);
+            if ((gyro[i].count == 0U) || (accel[i].count == 0U)) {
+                status = IMU_CALIB_BAD_ARG;
+            }
+            else if (imu_stats_spread(&gyro[i]) > IMU_CALIB_GYRO_MAX_SPREAD) {
+                status = IMU_CALIB_GYRO_MOVING;
+            }
+            else if ((g_mean > IMU_CALIB_GYRO_MAX_MEAN) || (g_mean < -IMU_CALIB_GYRO_MAX_MEAN)) {
+                status = IMU_CALIB_GYRO_OUT_OF_RANGE;
+            }
+            else if (imu_stats_spread(&accel[i]) > IMU_CALIB_ACCEL_MAX_SPREAD) {
+                status = IMU_CALIB_ACCEL_MOVING;
+            }
+            else {
+                int64_t ai = imu_stats_mean(&accel[i]);
+                accel_mag_sq += (ai * ai);
+            }
+        }
+        if (status == IMU_CALIB_OK) {
+            if ((IMU_CALIB_ACCEL_MIN_SQ > accel_mag_sq) || (accel_mag_sq > IMU_CALIB_ACCEL_MAX_SQ)) {
+                status = IMU_CALIB_ACCEL_NOT_1G;
+            }
+        }
+    }
+    else {
+        status = IMU_CALIB_BAD_ARG;
+    }
+    return status;
 }

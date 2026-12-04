@@ -83,7 +83,7 @@ Pin assignments, voltage levels and board notes: [`docs/HARDWARE.md`](docs/HARDW
 
 ## Build and flash
 
-Requirements: `arm-none-eabi-gcc` (tested with GCC 14.3 from STM32CubeCLT 1.22), CMake ≥ 3.20, Ninja.
+Requirements: `arm-none-eabi-gcc` (tested with GCC 14.3 from STM32CubeCLT 1.23), CMake ≥ 3.20, Ninja.
 
 ```sh
 cmake --preset debug

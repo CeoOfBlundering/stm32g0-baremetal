@@ -4,6 +4,28 @@ Short entries, newest at the top. What was done, what broke, what is next.
 
 ---
 
+## 2026-12-05
+- Gyro bias calibration end-to-end (Steps 1–4):
+  - Split `mpu6050` decoding into raw (`decode_raw_*`, `mpu6050_read_raw_sample` 14-byte burst)
+    and unit conversion (`convert_accel`, `convert_gyro`). Added `mpu6050_set_gyro_bias` /
+    `mpu6050_get_gyro_bias` (reset to 0 in `mpu6050_init`; subtracted on raw `int32_t` counts
+    before `imu_gyro_mdps_250`, widened to `int32_t`).
+  - Added pure integer stillness + datasheet ZRO validator `imu_calib_check` in `imu_conv`
+    (gyro spread <= 131 counts, |mean| <= 2620, accel spread <= 819, orientation-independent
+    squared 1 g magnitude in `[0.85 g, 1.15 g]` using `int64_t`), plus 12 host tests (56/56
+    `test_imu_conv` passing under ASan/UBSan).
+  - Wired `imu calib` in `commands.c`: 30-sample (~300 ms) settling discard to ride out
+    Enter-key desk vibration (reproduced experimentally: quiet spread ~30 vs smashed Enter
+    ~270–400 on pitch/roll), followed by 200 synchronized 14-byte bursts.
+  - Verified on board: still desk gyro dropped from -1824 / 23 / 649 mdps to 8 / -92 / -23
+    mdps (bias -249 / -2 / 75 counts); moving board rejected (`gyro moving, spread too big`);
+    sleeping sensor returned `calib: timeout`.
+- What broke: uninstalled CubeMX along with STM32CubeCLT 1.22; reinstalled STM32CubeCLT 1.23
+  and cleared the stale CLion CMake cache/profile collision.
+- Next: SPI driver (move `GPIO_MODE_AF` to shared `gpio.h`), or flash persistence for gyro bias.
+
+---
+
 ## 2026-11-30
 - D-007: no mounting correction for now, `imu accel` stays in the sensor frame.
 - Fixed a broken host-test build: a `//` comment ending in a backslash (added in f9c6bf1)

@@ -72,6 +72,29 @@ static void check_stats(const char *name, const int16_t *samples, size_t n,
     }
 }
 
+static struct imu_stats make_axis(int16_t lo, int16_t hi) {
+    struct imu_stats s;
+    imu_stats_init(&s);
+    imu_stats_add(&s, lo);
+    imu_stats_add(&s, hi);
+    return s;
+}
+
+static void check_calib(const char *name,
+                        const struct imu_stats gyro[3],
+                        const struct imu_stats accel[3],
+                        enum imu_calib_status expected) {
+    enum imu_calib_status got = imu_calib_check(gyro, accel);
+    tests++;
+    if (got == expected) {
+        printf("calib: %-27s PASS\n", name);
+    }
+    else {
+        printf("calib: %-27s FAIL (got %d, expected %d)\n", name, (int)got, (int)expected);
+        failures++;
+    }
+}
+
 int main(void) {
     // Byte order and two's complement, including both ends of the range
     check_be16("zero",                   0x00U, 0x00U, 0);
@@ -147,6 +170,65 @@ int main(void) {
     imu_stats_add(NULL, 42);
     check_conv("stats:", "NULL mean = 0",   imu_stats_mean(NULL), 0);
     check_conv("stats:", "NULL spread = 0", imu_stats_spread(NULL), 0);
+
+    // Calibration stillness and ZRO validation (imu_calib_check)
+    const struct imu_stats ok_g[3] = {
+        make_axis(-268, -237), make_axis(-35, 0), make_axis(64, 91)
+    };
+    const struct imu_stats ok_a[3] = {
+        make_axis(-20, 20), make_axis(-20, 20), make_axis(-16600, -16550)
+    };
+    check_calib("still desk (chip down)", ok_g, ok_a, IMU_CALIB_OK);
+
+    const struct imu_stats tilted_a[3] = {
+        make_axis(9459, 9459), make_axis(9459, 9459), make_axis(-9459, -9459)
+    };
+    check_calib("tilted 1 g orientation", ok_g, tilted_a, IMU_CALIB_OK);
+
+    const struct imu_stats edge_g[3] = {
+        make_axis(-2620, -2620), make_axis(2620, 2620), make_axis(0, 131)
+    };
+    const struct imu_stats edge_a[3] = {
+        make_axis(0, 0), make_axis(0, 0), make_axis(-16384 - 409, -16384 + 410)
+    };
+    check_calib("exact max bounds ok", edge_g, edge_a, IMU_CALIB_OK);
+
+    check_calib("NULL gyro", NULL, ok_a, IMU_CALIB_BAD_ARG);
+    check_calib("NULL accel", ok_g, NULL, IMU_CALIB_BAD_ARG);
+
+    struct imu_stats empty_g[3] = { ok_g[0], ok_g[1], ok_g[2] };
+    imu_stats_init(&empty_g[2]);
+    check_calib("empty gyro axis", empty_g, ok_a, IMU_CALIB_BAD_ARG);
+
+    const struct imu_stats moving_g[3] = {
+        ok_g[0], make_axis(0, 132), ok_g[2]
+    };
+    check_calib("gyro spread > 131", moving_g, ok_a, IMU_CALIB_GYRO_MOVING);
+
+    const struct imu_stats hi_g[3] = {
+        make_axis(2621, 2621), ok_g[1], ok_g[2]
+    };
+    check_calib("gyro mean > +2620", hi_g, ok_a, IMU_CALIB_GYRO_OUT_OF_RANGE);
+
+    const struct imu_stats lo_g[3] = {
+        ok_g[0], ok_g[1], make_axis(-2621, -2621)
+    };
+    check_calib("gyro mean < -2620", lo_g, ok_a, IMU_CALIB_GYRO_OUT_OF_RANGE);
+
+    const struct imu_stats moving_a[3] = {
+        ok_a[0], ok_a[1], make_axis(-16800, -15980)
+    };
+    check_calib("accel spread > 819", ok_g, moving_a, IMU_CALIB_ACCEL_MOVING);
+
+    const struct imu_stats low_a[3] = {
+        make_axis(0, 0), make_axis(0, 0), make_axis(13100, 13100)
+    };
+    check_calib("accel mag < 0.85 g", ok_g, low_a, IMU_CALIB_ACCEL_NOT_1G);
+
+    const struct imu_stats full_a[3] = {
+        make_axis(-32768, -32768), make_axis(-32768, -32768), make_axis(-32768, -32768)
+    };
+    check_calib("accel full-scale (no UB)", ok_g, full_a, IMU_CALIB_ACCEL_NOT_1G);
 
     printf("\n%s (%d tests, %d failing)\n", (failures == 0) ? "ALL PASS" : "FAILURES", tests, failures);
     return (failures == 0) ? 0 : 1;
