@@ -5,6 +5,22 @@ Newest at the top. Keep each entry under ~10 lines.
 
 ---
 
+## D-009 — Gyro bias calibration: raw subtraction, stillness checks, flash deferred
+- **Date:** 2026-12-05
+- **Context:** At rest the GY-521 gyro reads ~-1.9 / -0.2 / +0.75 deg/s (datasheet ZRO
+  tolerance +-20 deg/s). Integrating raw readings would drift >100 deg/min.
+- **Options considered:** hardcoded offsets; fresh calibration on boot/command with default
+  0; fresh calibration with flash persistence (CRC + magic + range check + wear limit).
+- **Decision:** Fresh on-demand calibration via `imu calib` (30-sample ~300 ms settle +
+  200 synchronized 14-byte bursts at 100 Hz), validated by pure integer checks in `imu_conv`
+  (gyro spread <= 1 deg/s, |mean| <= 20 deg/s, accel spread <= 0.05 g, orientation-independent
+  squared magnitude in `[0.85 g, 1.15 g]`). Bias is subtracted on raw counts (widened to
+  `int32_t`) before scaling; defaults to 0 on boot/init. Flash persistence (CRC/magic,
+  |bias| <= 20 deg/s check, wear budget) is deferred until the black-box storage work.
+- **Consequences:** Stillness check rejects desk taps and hand motion, and works in any board
+  orientation without `sqrt`/FPU. Slow constant yaw strictly around gravity is a known limit.
+  Bias must be re-run after power cycle until flash storage is added.
+
 ## D-008 — The owner writes the code again; the AI guides and reviews (replaces D-006)
 - **Date:** 2026-12-01
 - **Context:** Under D-006 the AI wrote most of the MPU6050 work. It was fast, but the
