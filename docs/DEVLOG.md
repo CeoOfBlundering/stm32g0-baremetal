@@ -4,6 +4,25 @@ Short entries, newest at the top. What was done, what broke, what is next.
 
 ---
 
+## 2026-12-12
+- Shared `drivers/gpio.h`: extracted `GPIO_MODE_*`, `GPIO_SPEED_*`, and `GPIO_PULL_*`
+  field encodings (RM0444 §7.5.1, §7.5.3, §7.5.4) out of `uart.c` and `i2c.c`.
+- Bare-metal `SPI2` driver (`drivers/spi.h`, `drivers/spi.c`):
+  - Pinout locked in `docs/HARDWARE.md`: `PA0` (`AF0` SCK, `FT_a`), `PC2` (`AF1` MISO, `FT`),
+    `PC3` (`AF1` MOSI, `FT`), `PC0` (`CS_SD`, `FT`), `PC1` (`CS_CAN`, `FT`) — all 5 V-tolerant
+    for the 5 V MCP2515 and free of on-board conflicts (`PA5` is `TT_a` + LD4).
+  - Master Mode 0, 8-bit (`DS = 7`, `FRXTH = 1`), `SSM | SSI` for software CS, 8-bit `DR`
+    bus accesses (`*(volatile uint8_t *)&SPI2->DR`) to prevent 16-bit FIFO packing (RM0444
+    §35.5.9), `spi_set_speed()` (250 kHz / 2 MHz / 4 MHz), bounded polling timeouts.
+  - Review catches fixed: `spi_cs_high()` waits for `BSY = 0` before releasing CS (RM0444
+    §35.5.9), and `spi_set_speed()` waits for `TXE = 1` and `BSY = 0` before clearing `SPE`
+    (ES0418 §2.14.1, Rev Y).
+  - Verified on Nucleo-G071RB via `spi loopback` (`PC3 -> PC2` jumper): all 5 test bytes
+    (`0x55 0xAA 0x00 0xFF 0x42`) passed.
+- Next: microSD or MCP2515 CAN driver over `SPI2` (plus optional PulseView SPI capture).
+
+---
+
 ## 2026-12-05
 - Gyro bias calibration end-to-end (Steps 1–4):
   - Split `mpu6050` decoding into raw (`decode_raw_*`, `mpu6050_read_raw_sample` 14-byte burst)

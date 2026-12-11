@@ -23,9 +23,13 @@ Fill in as wiring is decided. If something is not written here, it is not decide
 |---|---|---|---|---|
 | USART2 TX | PA2 | AF1 | ST-LINK VCP | FT_a: 5 V tolerant except in analog mode |
 | USART2 RX | PA3 | AF1 | ST-LINK VCP | FT_a: 5 V tolerant except in analog mode |
-| I2C SCL | PB8 (D15) | AF6 | MPU6050 | TODO: check DS12232 pin table (configured open-drain) |
-| I2C SDA | PB9 (D14) | AF6 | MPU6050 | TODO: check DS12232 pin table (configured open-drain) |
-| SPI SCK/MISO/MOSI/CS | TODO | | SD / MCP2515 | |
+| I2C SCL | PB8 (D15) | AF6 | MPU6050 | FT_f: 5 V tolerant (configured open-drain) |
+| I2C SDA | PB9 (D14) | AF6 | MPU6050 | FT_f: 5 V tolerant (configured open-drain) |
+| SPI2 SCK | PA0 (A0 / CN7) | AF0 | SD / MCP2515 | FT_a: 5 V tolerant except in analog mode |
+| SPI2 MISO | PC2 (CN7) | AF1 | SD / MCP2515 | FT: 5 V tolerant (safe for 5 V MCP2515 SO) |
+| SPI2 MOSI | PC3 (CN7) | AF1 | SD / MCP2515 | FT: 5 V tolerant |
+| SPI2 CS_SD | PC0 (CN7) | GPIO out | MicroSD | FT: 5 V tolerant, active-low software CS |
+| SPI2 CS_CAN | PC1 (CN7) | GPIO out | MCP2515 | FT: 5 V tolerant, active-low software CS |
 
 ## Silicon revision
 - Revision **Y** (REV_ID 0x2001), device ID 0x460, read by STM32CubeProgrammer on 2026-11-09.

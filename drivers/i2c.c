@@ -4,9 +4,9 @@
 
 #include "i2c.h"
 #include <stdbool.h>
+#include "gpio.h"
 #include "stm32g0xx.h"
 
-#define GPIO_MODE_AF    2U   // MODER = 10b: alternate function (RM0444 §7.5.1)
 #define GPIO_AF6_I2C1   6U   // DS12232: PB8/PB9 AF6 = I2C1_SCL/SDA
 
 #define I2C_TIMING_PRESC 0x3U   // RM0444 Table 173: 16MHz, 100 kHz

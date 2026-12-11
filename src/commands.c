@@ -11,6 +11,7 @@
 #include "i2c.h"
 #include "imu_conv.h"
 #include "mpu6050.h"
+#include "spi.h"
 #include "uart.h"
 
 #define FW_VERSION "stm32-baremetal 0.1.0"
@@ -29,6 +30,7 @@ static void cmd_version(size_t argc, char *argv[]);
 static void cmd_uart(size_t argc, char *argv[]);
 static void cmd_i2c(size_t argc, char *argv[]);
 static void cmd_imu(size_t argc, char *argv[]);
+static void cmd_spi(size_t argc, char *argv[]);
 
 const struct cli_command cli_commands[] = {
     { "help",    cmd_help,    "list commands" },
@@ -36,6 +38,7 @@ const struct cli_command cli_commands[] = {
     { "uart",    cmd_uart,    "uart stats: RX drop and overrun counters" },
     { "i2c",     cmd_i2c,     "i2c scan: list responding 7-bit addresses" },
     { "imu",     cmd_imu,     "imu init | read | accel | wake | sleep | stats | calib" },
+    { "spi",     cmd_spi,     "spi loopback"}
 };
 
 const size_t cli_commands_count = sizeof(cli_commands) / sizeof(cli_commands[0]);
@@ -347,5 +350,39 @@ static void cmd_imu(size_t argc, char *argv[]) {
     }
     else {
         cli_print("usage: imu init | read | accel | wake | sleep | stats | calib\r\n");
+    }
+}
+
+static void spi_loopback(void) {
+    const uint8_t tx[5] = {0x55U, 0xAAU, 0x00U, 0xFFU, 0x42U};
+    uint8_t rx[5] = {0U};
+    spi_cs_low(SPI_DEV_SD);
+    enum spi_status status = spi_transfer(tx, rx, sizeof(tx));
+    spi_cs_high(SPI_DEV_SD);
+    if (status == SPI_OK) {
+        for (size_t i = 0U; i < sizeof(tx); i++) {
+            cli_print_hex8(rx[i]);
+            cli_print(" | ");
+            cli_print_hex8(tx[i]);
+            cli_print(": ");
+            if (rx[i] == tx[i]) {
+                cli_print("PASS\r\n");
+            }
+            else {
+                cli_print("FAIL\r\n");
+            }
+        }
+    }
+    else {
+        cli_print("spi: timeout\r\n");
+    }
+}
+
+static void cmd_spi(size_t argc, char *argv[]) {
+    if ((argc == 2U) && (strcmp(argv[1], "loopback") == 0)) {
+        spi_loopback();
+    }
+    else {
+        cli_print("usage: spi loopback\r\n");
     }
 }

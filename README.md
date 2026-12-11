@@ -18,7 +18,7 @@ network, a triple-modular-redundancy (TMR) fault-voting demo and a black-box dat
 | CLI | Line editor, tokenizer, command table | Done | 50 host-side unit tests (with sanitizers); on the board via the ST-LINK virtual COM port |
 | I2C1 | Controller, polling, 100 kHz, bounded waits | Done | `i2c scan` finds 0x68; logic analyzer shows ACK only at 0x68; register read with repeated start and register write on the MPU6050 |
 | MPU6050 IMU | Verified init; 14-byte burst + `DATA_RDY_INT` polling; stillness-validated gyro bias calibration; integer math | Done | `imu read` / `imu stats` / `imu calib` on a 0x72 clone: still desk gyro drops from -1824 / 23 / 649 mdps to 8 / -92 / -23 mdps; motion rejected; sleep timeout verified; 56 host tests for `imu_conv` |
-| SPI (microSD, MCP2515) | | Planned | |
+| SPI2 (microSD, MCP2515) | Master, polling, Mode 0, 8-bit, software CS (`PC0`/`PC1`), 250 kHz / 2 MHz / 4 MHz | Done | `spi loopback` (`PC3 -> PC2` jumper): 5-byte pattern `0x55 0xAA 0x00 0xFF 0x42` passes; ES0418 §2.14.1 & RM0444 §35.5.9 checked |
 | CAN via MCP2515 | | Planned | Two-node bus |
 | DMA | | Planned | |
 

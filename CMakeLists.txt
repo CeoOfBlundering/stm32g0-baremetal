@@ -25,10 +25,13 @@ add_executable(firmware
         src/commands.h
         src/imu_conv.c
         src/imu_conv.h
+        drivers/gpio.h
         drivers/i2c.c
         drivers/i2c.h
         drivers/mpu6050.c
         drivers/mpu6050.h
+        drivers/spi.c
+        drivers/spi.h
 )
 
 target_include_directories(firmware PRIVATE

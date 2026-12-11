@@ -3,8 +3,8 @@
 //
 
 #include "uart.h"
+#include "gpio.h"
 #include "stm32g0xx.h"
-#define GPIO_MODE_AF    2U   // MODER = 10b: alternate function (RM0444 §7.5.1)
 #define GPIO_AF1_USART2 1U   // DS12232: PA2/PA3 AF1 = USART2_TX/RX
 #define UART_CLK_HZ   16000000U   // HSI16, system default at boot.
 #define UART_BAUD     115200U

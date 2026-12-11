@@ -3,6 +3,7 @@
 #include "cli.h"
 #include "commands.h"
 #include "i2c.h"
+#include "spi.h"
 
 static struct line_editor le;
 static void echo_uart(char c) {uart_write_byte((uint8_t)c);}
@@ -10,6 +11,7 @@ static void echo_uart(char c) {uart_write_byte((uint8_t)c);}
 int main(void) {
     uart_init();
     i2c_init();
+    spi_init();
     cli_init(echo_uart);
 
     le_init(&le, echo_uart);
