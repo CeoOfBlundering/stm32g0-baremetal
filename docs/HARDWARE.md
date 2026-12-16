@@ -15,7 +15,7 @@ Fill in as wiring is decided. If something is not written here, it is not decide
 | MPU6050 (GY-521) | I2C, addr 0x68 | 3.3–5 V | Genuine WHO_AM_I = 0x68; **this board reads 0x72** (not a genuine die, register map matches: PWR_MGMT_1 resets to 0x40, accel gives 1 g). On-board pull-ups present (lines idle at 3.31 V). **Mounted chip-down** on the breadboard (long header pins on the chip side), so Z reads -1 g at rest |
 | MicroSD module | SPI | TODO | |
 | GPS (NEO-6M or similar) | UART, 9600 baud NMEA | TODO | Header pins need soldering |
-| MCP2515 + TJA1050 (x2) | SPI | **5 V** | MISO (SO) outputs 5 V → only to 5 V-tolerant (FT) STM32 pins or via level shifter; never directly to the Due. J1 = 120 Ω termination, fit on both ends of the bus |
+| MCP2515 + TJA1050 (x2) | SPI2 (`CS=PC1`) | **5 V** | **8.000 MHz crystal**. TJA1050 requires 5 V; MCP2515 `SO` outputs 5 V → safe on `PC2` (`FT`). `3.3 V` MCU outputs into 5 V MCP2515 (`V_IH` = 0.7×VDD ≈ 3.5 V, DS20001801 §13.1) works on bench (USB 5 V ≈ 4.7–4.9 V), would need level-shifting or 3.3 V transceiver (e.g. TJA1051T/3) in production. Never connect directly to Due. J1 = 120 Ω termination on both bus ends |
 | TJA1050 transceiver (x2, spare) | — | 5 V | No CAN controller. Usable with the Due's on-chip CAN; its RXD outputs 5 V → level-shift or divide before the Due |
 
 ## Pin map (STM32G071RB)
@@ -28,8 +28,8 @@ Fill in as wiring is decided. If something is not written here, it is not decide
 | SPI2 SCK | PA0 (A0 / CN7) | AF0 | SD / MCP2515 | FT_a: 5 V tolerant except in analog mode |
 | SPI2 MISO | PC2 (CN7) | AF1 | SD / MCP2515 | FT: 5 V tolerant (safe for 5 V MCP2515 SO) |
 | SPI2 MOSI | PC3 (CN7) | AF1 | SD / MCP2515 | FT: 5 V tolerant |
-| SPI2 CS_SD | PC0 (CN7) | GPIO out | MicroSD | FT: 5 V tolerant, active-low software CS |
-| SPI2 CS_CAN | PC1 (CN7) | GPIO out | MCP2515 | FT: 5 V tolerant, active-low software CS |
+| SPI2 CS_SD | PC0 (CN10) | GPIO out | MicroSD | FT: 5 V tolerant, active-low software CS |
+| SPI2 CS_CAN | PC1 (CN10) | GPIO out | MCP2515 | FT: 5 V tolerant, active-low software CS |
 
 ## Silicon revision
 - Revision **Y** (REV_ID 0x2001), device ID 0x460, read by STM32CubeProgrammer on 2026-11-09.

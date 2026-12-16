@@ -10,6 +10,7 @@
 
 #include "i2c.h"
 #include "imu_conv.h"
+#include "mcp2515.h"
 #include "mpu6050.h"
 #include "spi.h"
 #include "uart.h"
@@ -24,6 +25,8 @@
 #define IMU_CALIB_SETTLE_SAMPLES 30U // ~300 ms at 100 Hz so Enter-key desk vibration dies out
 #define IMU_CALIB_SAMPLES 200U // 2 s at 100 Hz
 
+#define CAN_LOOPBACK_POLLS 100U // ~10 ms at 250 kHz SPI, well above a ~250 us CAN frame at 500 kbps
+
 static void print_stat(const char *name, uint32_t value);
 static void cmd_help(size_t argc, char *argv[]);
 static void cmd_version(size_t argc, char *argv[]);
@@ -31,6 +34,7 @@ static void cmd_uart(size_t argc, char *argv[]);
 static void cmd_i2c(size_t argc, char *argv[]);
 static void cmd_imu(size_t argc, char *argv[]);
 static void cmd_spi(size_t argc, char *argv[]);
+static void cmd_can(size_t argc, char *argv[]);
 
 const struct cli_command cli_commands[] = {
     { "help",    cmd_help,    "list commands" },
@@ -38,7 +42,8 @@ const struct cli_command cli_commands[] = {
     { "uart",    cmd_uart,    "uart stats: RX drop and overrun counters" },
     { "i2c",     cmd_i2c,     "i2c scan: list responding 7-bit addresses" },
     { "imu",     cmd_imu,     "imu init | read | accel | wake | sleep | stats | calib" },
-    { "spi",     cmd_spi,     "spi loopback"}
+    { "spi",     cmd_spi,     "spi loopback" },
+    { "can",     cmd_can,     "can probe | loopback" },
 };
 
 const size_t cli_commands_count = sizeof(cli_commands) / sizeof(cli_commands[0]);
@@ -386,3 +391,102 @@ static void cmd_spi(size_t argc, char *argv[]) {
         cli_print("usage: spi loopback\r\n");
     }
 }
+
+static const char *mcp2515_status_str(enum mcp2515_status st) {
+    const char *s;
+    if (st == MCP2515_OK) {
+        s = "ok";
+    }
+    else if (st == MCP2515_NO_DATA) {
+        s = "no data";
+    }
+    else if (st == MCP2515_BUS_ERROR) {
+        s = "spi error";
+    }
+    else if (st == MCP2515_TIMEOUT) {
+        s = "timeout";
+    }
+    else {
+        s = "bad arg";
+    }
+    return s;
+}
+
+static void can_probe(void) {
+    enum mcp2515_status st = mcp2515_reset();
+    uint8_t canstat = 0U;
+    uint8_t canctrl = 0U;
+    if (st == MCP2515_OK) {
+        st = mcp2515_read_reg(MCP2515_REG_CANSTAT, &canstat);
+    }
+    if (st == MCP2515_OK) {
+        st = mcp2515_read_reg(MCP2515_REG_CANCTRL, &canctrl);
+    }
+    if (st == MCP2515_OK) {
+        cli_print("CANSTAT: ");
+        cli_print_hex8(canstat);
+        cli_print("\r\nCANCTRL: ");
+        cli_print_hex8(canctrl);
+        cli_print("\r\n");
+    }
+    else {
+        cli_print("can probe: ");
+        cli_print(mcp2515_status_str(st));
+        cli_print("\r\n");
+    }
+}
+
+static void can_loopback(void) {
+    const struct mcp2515_frame tx = {
+        .id = 0x123U,
+        .dlc = 4U,
+        .data = {0xDEU, 0xADU, 0xBEU, 0xEFU, 0U, 0U, 0U, 0U}
+    };
+    struct mcp2515_frame rx = {0};
+    enum mcp2515_status st = mcp2515_init(MCP2515_MODE_LOOPBACK);
+    if (st == MCP2515_OK) {
+        st = mcp2515_send(&tx);
+    }
+    if (st == MCP2515_OK) {
+        st = MCP2515_NO_DATA;
+        for (uint32_t i = 0U; (i < CAN_LOOPBACK_POLLS) && (st == MCP2515_NO_DATA); i++) {
+            st = mcp2515_recv(&rx);
+        }
+    }
+    if (st == MCP2515_OK) {
+        bool match = (rx.id == tx.id) && (rx.dlc == tx.dlc);
+        cli_print("rx id=");
+        cli_print_hex8((uint8_t)(rx.id >> 8U));
+        cli_print(" ");
+        cli_print_hex8((uint8_t)(rx.id & 0xFFU));
+        cli_print(" dlc=");
+        cli_print_u32(rx.dlc);
+        cli_print(" data=");
+        for (uint8_t i = 0U; i < rx.dlc; i++) {
+            if (rx.data[i] != tx.data[i]) {
+                match = false;
+            }
+            cli_print_hex8(rx.data[i]);
+            cli_print(" ");
+        }
+        cli_print(match ? "PASS\r\n" : "FAIL\r\n");
+    }
+    else {
+        cli_print("can loopback: ");
+        cli_print(mcp2515_status_str(st));
+        cli_print("\r\n");
+    }
+}
+
+static void cmd_can(size_t argc, char *argv[]) {
+    if ((argc == 2U) && (strcmp(argv[1], "probe") == 0)) {
+        can_probe();
+    }
+    else if ((argc == 2U) && (strcmp(argv[1], "loopback") == 0)) {
+        can_loopback();
+    }
+    else {
+        cli_print("usage: can probe | loopback\r\n");
+    }
+}
+

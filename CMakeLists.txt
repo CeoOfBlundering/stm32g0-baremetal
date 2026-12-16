@@ -32,6 +32,8 @@ add_executable(firmware
         drivers/mpu6050.h
         drivers/spi.c
         drivers/spi.h
+        drivers/mcp2515.c
+        drivers/mcp2515.h
 )
 
 target_include_directories(firmware PRIVATE

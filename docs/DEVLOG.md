@@ -4,6 +4,24 @@ Short entries, newest at the top. What was done, what broke, what is next.
 
 ---
 
+## 2026-12-16
+- MCP2515 CAN controller over `SPI2` (`drivers/mcp2515.h`, `drivers/mcp2515.c`):
+  - Verified hardware details in `docs/HARDWARE.md`: 8.000 MHz crystal on the MCP2515 +
+    TJA1050 module, `PC0`/`PC1` corrected to `CN10` (Morpho), `PC2`/`PC3` on `CN7`. Noted
+    bench-only `3.3 V -> 5 V` `V_IH` margin (`0.7 * VDD = 3.5 V`, DS20001801 §13.1).
+  - Implemented SPI register primitives (`mcp2515_reset`, `read_reg`, `write_reg`,
+    `bit_modify`), 500 kbps bit timing for 8 MHz (`CNF1=0x00`, `CNF2=0x91`, `CNF3=0x01`:
+    8 TQ/bit, 75% sample point), `RXB0CTRL` accept-all, mode switching (`mcp2515_set_mode`),
+    and standard 11-bit CAN 2.0A `mcp2515_send()` (`TXB0` + `RTS_TXB0`) / non-blocking
+    `mcp2515_recv()` (`RXB0` + `RX0IF` clear).
+  - Verified on Nucleo-G071RB + MCP2515: `can probe` returned `CANSTAT: 0x80`,
+    `CANCTRL: 0x87`; `can loopback` returned `rx id=0x01 0x23 dlc=4 data=0xDE 0xAD 0xBE 0xEF PASS`.
+  - Passed `misra-reviewer`, `register-checker`, and `errata-checker` (ES0418 Rev Y).
+- Next: Step 5 — wire second CAN node (120 Ω `J1` termination on both ends) for a real
+  two-node 500 kbps bus test + PulseView CAN capture.
+
+---
+
 ## 2026-12-12
 - Shared `drivers/gpio.h`: extracted `GPIO_MODE_*`, `GPIO_SPEED_*`, and `GPIO_PULL_*`
   field encodings (RM0444 §7.5.1, §7.5.3, §7.5.4) out of `uart.c` and `i2c.c`.
